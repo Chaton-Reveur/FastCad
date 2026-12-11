@@ -88,7 +88,15 @@ if [[ -n "$FREECAD_DMG" ]]; then
   [[ -n "$FREECAD_APP" ]] || erreur "aucune application dans l'image FreeCAD"
 fi
 [[ -x "$FREECAD_APP/Contents/MacOS/FreeCAD" ]] || erreur "FreeCAD introuvable dans $FREECAD_APP"
-FC_VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$FREECAD_APP/Contents/Info.plist" 2>/dev/null || echo "?")
+# Version de FreeCAD : Info.plist, sinon le nom de l'image (FreeCAD_1.1.4-macOS-arm64-py311.dmg)
+FC_VERSION=""
+for cle in CFBundleShortVersionString CFBundleVersion; do
+  [[ -n "$FC_VERSION" ]] || FC_VERSION=$(plutil -extract $cle raw -o - "$FREECAD_APP/Contents/Info.plist" 2>/dev/null || true)
+done
+if [[ -z "$FC_VERSION" && "${FREECAD_DMG:t}" =~ '^FreeCAD_([0-9][0-9.]*)' ]]; then
+  FC_VERSION="${match[1]%.}"
+fi
+[[ -n "$FC_VERSION" ]] || FC_VERSION="?"
 echo "    FreeCAD $FC_VERSION"
 
 # --- 2. Copie allégée ---------------------------------------------------------------
@@ -173,7 +181,9 @@ if [[ -n "$CMD" ]]; then
   cat > "$TRAVAIL/precompiler.py" <<FIN
 import compileall, py_compile, sys
 sys.dont_write_bytecode = False
-ok = compileall.compile_dir("$APP/Contents", quiet=2, workers=0,
+# workers=1 : le Python embarqué ne peut pas lancer de processus fils (sys.executable
+# désigne FreeCADCmd, pas un interpréteur Python)
+ok = compileall.compile_dir("$APP/Contents", quiet=2, workers=1,
                             invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
 open("$TRAVAIL/precompile.ok", "w").write("ok" if ok else "partiel")
 FIN
@@ -183,6 +193,7 @@ FIN
     echo "    $(find "$APP/Contents" -name '*.pyc' | wc -l | tr -d ' ') fichiers compilés ($(cat "$TRAVAIL/precompile.ok"))"
   else
     echo "    (précompilation impossible : les .pyc seront compilés en mémoire)"
+    tail -20 "$TRAVAIL/precompile.log" | sed 's/^/    | /'
   fi
   rm -rf "$TRAVAIL/profil_compil"
 fi
