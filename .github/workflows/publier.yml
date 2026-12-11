@@ -1,9 +1,9 @@
-# Publie une nouvelle version de FastCad (voir README, « Publier une version ») :
-#   - à la fusion de chaque Pull Request dans main : numéro choisi d'après les labels
-#     de la PR (correctif par défaut, « version mineure », « version majeure »,
-#     « sans publication »), étiquette v<version> posée sur le commit de fusion ;
-#   - ou à chaque étiquette v* posée à la main sur main.
-# Puis construit FastCad.app sur un Mac Apple Silicon de GitHub, lance les tests de
+# Publie une nouvelle version de FastCad (voir README, « Publier une version ») à la
+# fusion de chaque Pull Request dans main, et seulement là : numéro choisi d'après les
+# labels de la PR (correctif par défaut, « version mineure », « version majeure »,
+# « sans publication »), étiquette v<version> posée sur le commit de fusion.
+# Une étiquette posée à la main ne déclenche rien : seul du code validé par une PR
+# peut être publié. Puis construit FastCad.app sur un Mac Apple Silicon de GitHub, lance les tests de
 # géométrie avec le FreeCAD embarqué et met FastCad-<version>-arm64.dmg dans les « Releases ».
 # Lancement manuel (onglet Actions) : construit l'image sans la publier.
 name: Publier FastCad
@@ -12,8 +12,6 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       freecad:
@@ -51,11 +49,6 @@ jobs:
         run: |
           set -euo pipefail
           case "$EVENEMENT" in
-            push)
-              echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-              echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-              echo "publier=oui" >> "$GITHUB_OUTPUT"
-              ;;
             workflow_dispatch)
               echo "version=0.0.0-essai.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
               echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"

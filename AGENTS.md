@@ -6,7 +6,7 @@ Contexte pour les agents IA qui travaillent sur ce dépôt. Rôle de chaque fich
 
 - **Logiciel** de CAO rapide pour Mac Apple Silicon, façon SpaceClaim (modélisation directe : Tirer, Déplacer, Combler…), construit sur FreeCAD 1.1 dont il cache tout ce qui n'a pas été choisi.
 - Python (ateliers FreeCAD), Qt par PySide, OpenCascade par le module Part. Aucune dépendance en dehors de ce que FreeCAD embarque.
-- Distribué en image disque par GitHub Releases : chaque fusion dans `main` (ou étiquette `v*`) lance `.github/workflows/publier.yml`, qui pose l'étiquette et construit `FastCad.app` sur un Mac de GitHub. L'application vérifie elle-même les nouvelles versions (`Mod/FastCad/fastcad_maj.py`).
+- Distribué en image disque par GitHub Releases : chaque fusion d'une PR dans `main`, et elle seule, lance `.github/workflows/publier.yml`, qui pose l'étiquette et construit `FastCad.app` sur un Mac de GitHub. L'application vérifie elle-même les nouvelles versions (`Mod/FastCad/fastcad_maj.py`).
 - Rien de FreeCAD n'apparaît dans l'interface sans avoir été décidé avec le propriétaire : `Mod/FastCad/fastcad_config.py` est la seule liste de ce qui est visible.
 
 ## Si tu touches à… lis d'abord…

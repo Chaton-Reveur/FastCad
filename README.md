@@ -33,7 +33,7 @@ La première version publiée est 1.0.0. À la fusion, GitHub Actions (`.github/
 4. précompile le Python, signe localement, lance les tests de géométrie avec le FreeCAD embarqué ;
 5. fabrique l'image disque (fond « glisse sur Applications ») et la publie dans Releases. FastCad la propose ensuite tout seul.
 
-Compter de 10 à 20 minutes entre la fusion et l'image disque. Une étiquette peut toujours être posée à la main sur `main` (`git tag -a v1.5.0 -m "…"` puis `git push origin v1.5.0`) ; une étiquette d'essai (`v1.5.0-essai.1`) crée une préversion, jamais proposée par la mise à jour automatique. Le lancement manuel du workflow (onglet Actions) construit l'image sans la publier.
+Compter de 10 à 20 minutes entre la fusion et l'image disque. C'est le seul chemin de publication : une étiquette posée à la main ne déclenche rien, donc seul du code validé par une PR peut être publié. Le lancement manuel du workflow (onglet Actions) construit une image d'essai, gardée 7 jours dans l'onglet Actions, sans la publier.
 
 Construire sur ton Mac, sans GitHub :
 
