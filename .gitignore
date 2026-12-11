@@ -1,0 +1,11 @@
+# Produits de construction
+dist/
+.cache/
+*.dmg
+*.dmg.sha256
+# Python et macOS
+__pycache__/
+*.pyc
+.DS_Store
+# Réglages locaux
+.claude/settings.local.json

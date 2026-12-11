@@ -1,0 +1,19 @@
+{
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"Règles de commit, de push et de branche, et identité git : voir AGENTS.md.\""
+          }
+        ]
+      }
+    ]
+  }
+}
