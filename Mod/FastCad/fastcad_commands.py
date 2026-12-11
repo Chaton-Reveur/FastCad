@@ -110,7 +110,13 @@ class Commande:
     aide = ""
 
     def GetResources(self):
-        return {"Pixmap": icone(self.icone), "MenuText": self.texte, "ToolTip": self.aide}
+        res = {"MenuText": self.texte, "ToolTip": self.aide}
+        # Les icônes au trait viennent de fastcad_icones (ruban, menus) ; le fichier .svg n'est
+        # qu'un secours : ne le déclarer que s'il existe, sinon FreeCAD avertit à chaque lancement
+        chemin = icone(self.icone)
+        if os.path.isfile(chemin):
+            res["Pixmap"] = chemin
+        return res
 
     def IsActive(self):
         return doc_actif()

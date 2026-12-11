@@ -660,8 +660,11 @@ _cache = {"overlays": [], "docks": []}
 
 
 def _rafraichir_cache(mw):
-    """Liste des panneaux et panneaux superposés, recalculée seulement dans appliquer()
-    (au démarrage et à l'ouverture d'un document), jamais dans la surveillance."""
+    """Liste des panneaux et panneaux superposés, recalculée dans appliquer() (au démarrage et
+    à l'ouverture d'un document) et par la surveillance quand un panneau du cache a disparu."""
+    # Garder la fenêtre principale : si son objet Python est libéré, les panneaux trouvés à
+    # partir d'elle deviennent « already deleted » au tour de surveillance suivant
+    _cache["fenetre"] = mw
     _cache["docks"] = mw.findChildren(QtGui.QDockWidget)
     _cache["overlays"] = [w for w in mw.findChildren(QtGui.QWidget)
                           if w.metaObject().className() == "Gui::OverlayTabWidget"]
@@ -767,7 +770,9 @@ def _surveiller():
         _forcer_icones(_COMMANDES_ESQUISSE)
     mw = Gui.getMainWindow()
     utile = _taches_utiles()
-    if not _cache["docks"]:
+    # FreeCAD peut détruire puis recréer des panneaux (au démarrage notamment) : un panneau du
+    # cache disparu oblige à refaire la liste, sinon Qt lève « already deleted »
+    if not _cache["docks"] or not all(fastcad_outils.valide(w) for w in _cache["docks"] + _cache["overlays"]):
         _rafraichir_cache(mw)
     modele = None
     for dock in _cache["docks"]:
