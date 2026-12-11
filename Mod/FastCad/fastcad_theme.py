@@ -24,6 +24,8 @@ THEMES = {
             "trait": "rgba(255,255,255,0.08)", "survol": "rgba(255,255,255,0.09)",
             "pastilles": "rgba(255,255,255,0.06)", "pastille_active": "rgba(255,255,255,0.16)",
             "fond_vue": "#141416",
+            "onglet_actif_fond": "rgba(255,255,255,0.16)", "onglet_actif_texte": "#ffb340",
+            "separateur": "rgba(255,255,255,0.08)",
         },
         "verre": {"fenetre": "transparent", "ruban": "rgba(38,38,40,0.55)",
                   "panneau": "rgba(30,30,32,0.45)"},
@@ -36,6 +38,42 @@ THEMES = {
                   "survol_fond": (255, 255, 255, 26), "animation_ms": 160},
         "sombre": True,
     },
+    "sombre_orange": {
+        "nom": "Sombre orange foncé",
+        "ui": {
+            "fenetre": "#1c1c1e", "ruban": "#262628", "panneau": "#1f1f21",
+            "controle": "rgba(255,255,255,0.07)", "carte": "#2c2c2e",
+            "texte": "#f5f5f7", "texte2": "#a1a1a6", "texte3": "#8e8e93",
+            # Texte blanc sur l'orange : contraste 4,9:1
+            "accent": "#b8541a", "accent_doux": "rgba(184,84,26,0.28)", "sur_accent": "#ffffff",
+            "accent_menu": "rgba(184,84,26,0.22)", "accent_texte": "#f2a472",
+            "trait": "rgba(255,255,255,0.08)", "survol": "rgba(255,255,255,0.09)",
+            "pastilles": "rgba(255,255,255,0.06)", "pastille_active": "rgba(255,255,255,0.16)",
+            "fond_vue": "#141416",
+            # Onglet actif rempli d'orange, texte blanc ; zones séparées par des traits noirs
+            "onglet_actif_fond": "#b8541a", "onglet_actif_texte": "#ffffff",
+            "separateur": "#000000",
+        },
+        "verre": {"fenetre": "transparent", "ruban": "rgba(38,38,40,0.55)",
+                  "panneau": "rgba(30,30,32,0.45)"},
+        # Dégradé radial : « haut » = centre, « bas » = bords
+        "vue": {"haut": "#2b2b2f", "bas": "#18181a", "radial": True, "piece": "#8e9197",
+                "aretes": "#121214", "selection": "#c8601e", "presel": "#64d2ff"},
+        "ruban": {"separateurs": False, "icone_grand": 36, "icone_petit": 22, "hauteur": 124,
+                  "onglets_centres": True, "monochrome": "#b8b8be", "menus_arrondis": True,
+                  # Icônes entièrement grises au repos ; seul l'outil allumé passe en orange clair
+                  "icones": {"corps": "#b8b8be", "accent": "#b8b8be",
+                             "corps_survol": "#ffffff", "accent_survol": "#ffc266"},
+                  "icone_active": {"corps": "#f2a472", "accent": "#f2a472"},
+                  "survol_fond": (255, 255, 255, 26), "animation_ms": 160},
+        # Traits noirs aussi entre les sous-panneaux (arbre, propriétés, rapport)
+        "qss_supplement": """
+QSplitter::handle {{ background: {separateur}; }}
+QSplitter::handle:horizontal {{ width: 1px; }}
+QSplitter::handle:vertical {{ height: 1px; }}
+""",
+        "sombre": True,
+    },
     "clair": {
         "nom": "Clair épuré",
         "ui": {
@@ -46,6 +84,8 @@ THEMES = {
             "accent_menu": "rgba(37,99,235,0.12)", "accent_texte": "#2563eb",
             "trait": "#e5e7eb", "survol": "#eef2ff",
             "pastilles": "#f3f4f6", "pastille_active": "#ffffff", "fond_vue": "#e5e7eb",
+            "onglet_actif_fond": "#ffffff", "onglet_actif_texte": "#2563eb",
+            "separateur": "#e5e7eb",
         },
         "verre": {"fenetre": "transparent", "ruban": "rgba(255,255,255,0.6)",
                   "panneau": "rgba(255,255,255,0.5)"},
@@ -60,10 +100,10 @@ THEMES = {
 
 QSS = """
 QMainWindow {{ background: {fenetre}; }}
-QMainWindow::separator {{ background: {trait}; width: 1px; height: 1px; }}
+QMainWindow::separator {{ background: {separateur}; width: 1px; height: 1px; }}
 
 /* ---------- Ruban ---------- */
-QToolBar#FastCadRuban {{ background: {ruban}; border: none; border-bottom: 1px solid {trait};
+QToolBar#FastCadRuban {{ background: {ruban}; border: none; border-bottom: 1px solid {separateur};
     padding: 6px 10px 2px 10px; spacing: 0; }}
 QTabWidget#FastCadOnglets::tab-bar {{ alignment: {alignement}; }}
 QTabWidget#FastCadOnglets {{ background: transparent; border: none; }}
@@ -71,7 +111,7 @@ QTabWidget#FastCadOnglets::pane {{ border: none; background: transparent; top: 6
 QTabWidget#FastCadOnglets > QTabBar {{ background: {pastilles}; border-radius: 9px; }}
 QTabWidget#FastCadOnglets > QTabBar::tab {{ background: transparent; color: {texte2}; border: none;
     padding: 4px 18px; margin: 2px; border-radius: 7px; font-weight: 500; }}
-QTabWidget#FastCadOnglets > QTabBar::tab:selected {{ background: {pastille_active}; color: {accent_texte}; }}
+QTabWidget#FastCadOnglets > QTabBar::tab:selected {{ background: {onglet_actif_fond}; color: {onglet_actif_texte}; }}
 QTabWidget#FastCadOnglets > QTabBar::tab:hover:!selected {{ color: {texte}; }}
 QWidget#FastCadPage {{ background: transparent; }}
 QLabel#FastCadGroupe {{ color: {texte3}; font-size: 10px; padding-top: 1px; }}
@@ -167,8 +207,12 @@ def _uint(hexa):
 def regler_vue(nom):
     t = theme(nom)["vue"]
     p = App.ParamGet("User parameter:BaseApp/Preferences/View")
-    p.SetBool("Gradient", True)
+    # Dégradé radial (FreeCAD 1.1 : couleur 2 au centre, couleur 3 aux bords) ou vertical
+    radial = bool(t.get("radial", False))
     p.SetBool("Simple", False)
+    p.SetBool("Gradient", not radial)
+    p.SetBool("RadialGradient", radial)
+    p.SetBool("UseBackgroundColorMid", False)
     p.SetUnsigned("BackgroundColor2", _uint(t["haut"]))
     p.SetUnsigned("BackgroundColor3", _uint(t["bas"]))
     p.SetUnsigned("DefaultShapeColor", _uint(t["piece"]))
@@ -216,7 +260,7 @@ def appliquer_theme(nom, verre=False):
     valeurs["rayon_menu"] = 9 if t["ruban"]["menus_arrondis"] else 0
     app = QtGui.QApplication.instance()
     app.setPalette(palette(nom))
-    app.setStyleSheet(QSS.format(**valeurs))
+    app.setStyleSheet(QSS.format(**valeurs) + t.get("qss_supplement", "").format(**valeurs))
     # Fond de la zone des documents (non couvert par la feuille de style)
     try:
         import FreeCADGui

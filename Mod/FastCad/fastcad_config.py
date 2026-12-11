@@ -17,8 +17,8 @@ NOM = "FastCad"
 # FreeCAD classique (ouvert par « Ouvrir dans FreeCAD »)
 FREECAD_CLASSIQUE = "/Applications/FreeCAD.app"
 
-# Thème visuel : "sombre_mac" ou "clair" (voir fastcad_theme.py)
-THEME = "sombre_mac"
+# Thème visuel : "sombre_orange", "sombre_mac" ou "clair" (voir fastcad_theme.py)
+THEME = "sombre_orange"
 
 # Effets natifs macOS (sans effet ailleurs). Mettre à False en cas de souci d'affichage.
 MAC = {

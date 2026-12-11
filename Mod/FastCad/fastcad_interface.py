@@ -175,10 +175,21 @@ class BoutonRuban(QtGui.QToolButton):
         self._anim.setEasingCurve(QtCore.QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._avancer)
         self._actif = False
+        self.nom_commande = None    # pour l'icône de l'outil allumé
 
     def definir_actif(self, actif):
         self._actif = bool(actif)
         self.update()
+
+    def _icone_active(self):
+        """Icône de l'outil allumé, si le thème lui donne sa propre couleur (sinon None)."""
+        couleurs = _forme().get("icone_active")
+        if not couleurs or not self.nom_commande:
+            return None
+        import fastcad_icones
+        return fastcad_icones.icone(self.nom_commande, {
+            "corps": couleurs["corps"], "accent": couleurs["accent"],
+            "corps_survol": couleurs["corps"], "accent_survol": couleurs["accent"]})
 
     def _avancer(self, valeur):
         self._t = float(valeur)
@@ -247,6 +258,16 @@ class BoutonRuban(QtGui.QToolButton):
                 h = r.height() * 0.6 * self._t
                 p.drawRoundedRect(QtCore.QRectF(r.left() + 0.5, r.center().y() - h / 2, 2.5, h), 1.2, 1.2)
             p.end()
+        icone = self._icone_active() if self._actif else None
+        if icone is not None:
+            # Même dessin que QToolButton, avec l'icône de l'outil allumé
+            opt = QtGui.QStyleOptionToolButton()
+            self.initStyleOption(opt)
+            opt.icon = icone
+            peintre = QtGui.QStylePainter(self)
+            peintre.drawComplexControl(QtGui.QStyle.CC_ToolButton, opt)
+            peintre.end()
+            return
         super().paintEvent(event)
 
 
@@ -307,6 +328,7 @@ def _bouton(nom, grand):
 
 def _bouton_brut(nom, grand):
     btn = BoutonRuban(grand)
+    btn.nom_commande = nom
     btn.setAutoRaise(True)
     taille = _forme()["icone_grand"] if grand else _forme()["icone_petit"]
     btn.setIconSize(QtCore.QSize(taille, taille))

@@ -16,7 +16,8 @@ from PySide import QtCore, QtGui
 import concept_geom as G
 import fastcad_config as C
 
-ORANGE = (1.0, 0.62, 0.04)
+ORANGE = (0.878, 0.478, 0.227)   # #e07a3a
+BLANC = (1.0, 1.0, 1.0)
 ROUGE = (1.0, 0.27, 0.23)
 
 
@@ -141,7 +142,7 @@ def _separateur_non_selectionnable():
     return sep
 
 
-def noeud_fleche(p, n, longueur, couleur=ORANGE):
+def noeud_fleche(p, n, longueur, couleur=ORANGE, poignee=True):
     coin = _coin()
     sep = _separateur_non_selectionnable()
     try:
@@ -150,6 +151,10 @@ def noeud_fleche(p, n, longueur, couleur=ORANGE):
         sep.addChild(profondeur)
     except Exception:
         pass
+    # Couleur unie, sans ombrage : la pointe garde la couleur de la flèche sous tous les angles
+    lumiere = coin.SoLightModel()
+    lumiere.model = coin.SoLightModel.BASE_COLOR
+    sep.addChild(lumiere)
     teinte = coin.SoBaseColor()
     teinte.rgb = couleur
     sep.addChild(teinte)
@@ -163,14 +168,30 @@ def noeud_fleche(p, n, longueur, couleur=ORANGE):
     sep.addChild(coin.SoLineSet())
     hauteur = longueur * 0.34
     sommet = q + n * (hauteur / 2.0)
+    pointe = coin.SoSeparator()
     tr = coin.SoTransform()
     tr.translation.setValue(sommet.x, sommet.y, sommet.z)
     tr.rotation.setValue(coin.SbRotation(coin.SbVec3f(0, 1, 0), coin.SbVec3f(n.x, n.y, n.z)))
-    sep.addChild(tr)
+    pointe.addChild(tr)
     cone = coin.SoCone()
     cone.bottomRadius = longueur * 0.15
     cone.height = hauteur
-    sep.addChild(cone)
+    pointe.addChild(cone)
+    sep.addChild(pointe)
+    if poignee:
+        # Poignée ronde blanche à la base de la flèche, par-dessus le trait, de taille fixe
+        # à l'écran (9 px) quel que soit le zoom
+        boule = coin.SoSeparator()
+        teinte_p = coin.SoBaseColor()
+        teinte_p.rgb = BLANC
+        boule.addChild(teinte_p)
+        coords_p = coin.SoCoordinate3()
+        coords_p.point.setValues(0, 1, [[p.x, p.y, p.z]])
+        boule.addChild(coords_p)
+        point = coin.SoMarkerSet()
+        point.markerIndex = coin.SoMarkerSet.CIRCLE_FILLED_9_9
+        boule.addChild(point)
+        sep.addChild(boule)
     return sep
 
 
@@ -299,12 +320,15 @@ class Pastille(QtGui.QFrame):
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("FastCadPastille")
+        # Chiffres en police à chasse fixe (SF Mono, sinon Menlo) : la valeur ne « danse » pas
+        mono = "'SF Mono', Menlo, Monaco, monospace"
         self.setStyleSheet(
             "QFrame#FastCadPastille { background: rgba(28,28,30,0.95); border-radius: 7px;"
             f" border: 1px solid {_accent()}; }}"
-            " QLabel { color: #f5f5f7; font-size: 12px; font-weight: 600; background: transparent; }"
-            " QLineEdit { background: transparent; border: none; color: #ffffff; font-size: 12px;"
-            f" font-weight: 600; selection-background-color: {_accent()}; }}")
+            f" QLabel {{ color: #f5f5f7; font-family: {mono}; font-size: 12px; font-weight: 600;"
+            " background: transparent; }"
+            f" QLineEdit {{ background: transparent; border: none; color: #ffffff; font-family: {mono};"
+            f" font-size: 12px; font-weight: 600; selection-background-color: {_accent()}; }}")
         lay = QtGui.QHBoxLayout(self)
         lay.setContentsMargins(9, 4, 9, 4)
         lay.setSpacing(6)
