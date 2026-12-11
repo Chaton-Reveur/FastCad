@@ -370,7 +370,7 @@ def _groupe(titre, commandes):
         if btn is None:
             continue
         if taille == "G":
-            btn.setMinimumWidth(56)
+            btn.setMinimumWidth(64)
             btn.setSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Expanding)
             zone.addWidget(btn)
             colonne = None
