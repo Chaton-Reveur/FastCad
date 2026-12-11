@@ -151,7 +151,11 @@ MISE_A_JOUR = {"verifier_au_demarrage": False, "intervalle_heures": 24, "depot":
 - **Tirer (P)** : clique une face, puis glisse-la (ou sa flèche orange) ; un aperçu et la valeur suivent la souris. `Maj` pendant le glisser : pas de 1 mm. Tape un nombre puis `Entrée` pour une cote exacte. Sur un trou ou un bossage : le glisser ou la valeur tapée change le diamètre. Sur une arête : tape le rayon du congé (`Tab` : chanfrein). L'outil reste actif et la face reste sélectionnée pour continuer.
 - **Combler (F)** : sélectionne les faces (Maj pour plusieurs), puis `Entrée`. L'outil reste actif.
 - **Mesures** : clique deux éléments (ou un pour le rayon) ; le résultat s'affiche dans la vue. L'outil reste actif.
-- **Esquisse** : les outils de dessin (polyligne, ligne, rectangle, cercle, arc, oblong) sont toujours dans l'onglet Esquisse. Hors esquisse, un clic en ouvre une sur la face plane ou le plan sélectionné (sinon le plan XY) et lance l'outil. Les contraintes et « Terminer » s'activent dans l'esquisse ; Extruder et Révolution sont dans le même onglet, pour la suite.
+- **Esquisse** : les outils de dessin (polyligne, ligne, rectangle, cercle, arc, oblong, polygone, cercle et arc par 3 points, ellipse, spline, point) sont toujours dans l'onglet Esquisse. Hors esquisse, un clic en ouvre une sur la face plane ou le plan sélectionné (sinon le plan XY) et lance l'outil. Modifier (congé, chanfrein, ajuster, décaler, prolonger, scinder, projeter, construction), contraintes et « Terminer » s'activent dans l'esquisse ; Extruder et Révolution sont dans le même onglet, pour la suite.
+- **Tirer, Déplacer, Combler dans une esquisse ouverte** :
+  - **Tirer** ferme l'esquisse et tire une de ses zones fermées en volume (clic sur la zone s'il y en a plusieurs, puis glisser ou valeur tapée) ; sur un corps, + ajoute et - enlève. Tirer reste ensuite actif sur la face obtenue.
+  - **Déplacer** pose deux flèches et un anneau sur les courbes sélectionnées : glisser une flèche les déplace, l'anneau les tourne (Maj : pas de 1 mm ou 15°, valeur tapée possible, Tab change de poignée). Les courbes reliées suivent.
+  - **Combler** : un clic sur un congé ou un chanfrein le retire et prolonge les deux segments voisins jusqu'à leur coin.
 - Les messages s'affichent dans la vue, sans fenêtre à fermer.
 
 ## Navigation
