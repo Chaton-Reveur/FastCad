@@ -36,9 +36,9 @@ class FastCadWorkbench(Workbench):  # noqa: F821 (classe fournie par FreeCAD)
         for nom, commandes in C.MENUS.items():
             self.appendMenu(nom, commandes)
         # Menu jamais affiché : il oblige FreeCAD à créer les actions de toutes les
-        # commandes du ruban, du clic droit et de l'esquisse (sinon elles n'existent pas).
+        # commandes du ruban et du clic droit (sinon elles n'existent pas).
         internes = list(C.MENU_INTERNE)
-        for _, groupes in C.RUBAN + [C.RUBAN_ESQUISSE]:
+        for _, groupes in C.RUBAN:
             for _, cmds in groupes:
                 for n, _ in cmds:
                     if n not in internes and n not in I.GROUPES:

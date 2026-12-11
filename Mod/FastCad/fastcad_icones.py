@@ -202,9 +202,10 @@ def _pixmaps(texte, tailles):
 _cache = {}
 
 
-def icone(nom, couleurs, tailles=(16, 32, 64)):
+def icone(nom, couleurs, tailles=(16, 22, 32, 36, 44, 64, 72)):
     """QIcon à deux états : normal (corps gris + accent) et survol (QIcon.Active,
-    utilisé par les boutons du ruban et l'élément surligné des menus).
+    utilisé par les boutons du ruban et l'élément surligné des menus). Rendu net aux
+    tailles du ruban (22 et 36 px) et au double pour les écrans Retina (44 et 72 px).
     couleurs : dict avec corps, accent, corps_survol, accent_survol."""
     cle = (nom, tuple(sorted(couleurs.items())))
     if cle in _cache:

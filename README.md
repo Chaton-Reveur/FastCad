@@ -151,6 +151,7 @@ MISE_A_JOUR = {"verifier_au_demarrage": False, "intervalle_heures": 24, "depot":
 - **Tirer (P)** : clique une face, puis glisse-la (ou sa flèche orange) ; un aperçu et la valeur suivent la souris. `Maj` pendant le glisser : pas de 1 mm. Tape un nombre puis `Entrée` pour une cote exacte. Sur un trou ou un bossage : le glisser ou la valeur tapée change le diamètre. Sur une arête : tape le rayon du congé (`Tab` : chanfrein). L'outil reste actif et la face reste sélectionnée pour continuer.
 - **Combler (F)** : sélectionne les faces (Maj pour plusieurs), puis `Entrée`. L'outil reste actif.
 - **Mesures** : clique deux éléments (ou un pour le rayon) ; le résultat s'affiche dans la vue. L'outil reste actif.
+- **Esquisse** : les outils de dessin (polyligne, ligne, rectangle, cercle, arc, oblong) sont toujours dans l'onglet Esquisse. Hors esquisse, un clic en ouvre une sur la face plane ou le plan sélectionné (sinon le plan XY) et lance l'outil. Les contraintes et « Terminer » s'activent dans l'esquisse ; Extruder et Révolution sont dans le même onglet, pour la suite.
 - Les messages s'affichent dans la vue, sans fenêtre à fermer.
 
 ## Navigation
@@ -179,7 +180,7 @@ Ils fonctionnent quel que soit l'onglet affiché.
 | E | Extruder | Cmd + Maj + H | Tout afficher |
 | Cmd + Z | Annuler | Cmd + Maj + Z | Rétablir |
 | Échap | quitter l'outil | Entrée | valider |
-| L, R, C, A | ligne, rectangle, cercle, arc (en esquisse) | D | cote (en esquisse) |
+| L, R, C, A | ligne, rectangle, cercle, arc (ouvre une esquisse si besoin) | D | cote (en esquisse) |
 
 ## En cas de souci
 

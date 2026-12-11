@@ -8,7 +8,8 @@
 #  d'une version à l'autre, mets-les dans le fichier de réglages personnels :
 #      ~/Library/Application Support/FastCad/fastcad_perso.py
 #  (mêmes noms qu'ici, par exemple  THEME = "clair"). Il est lu en dernier.
-#  Taille d'un bouton du ruban : "G" = grand bouton, "p" = petit bouton.
+#  Taille d'un bouton du ruban : "G" = grand bouton, "p" = petit bouton avec son nom,
+#  "i" = petit bouton sans nom (icône seule, nom dans l'info-bulle).
 # ============================================================================
 
 NOM = "FastCad"
@@ -41,11 +42,27 @@ RUBAN = [
                           ("Concept_Fractionner", "p"), ("Concept_Projeter", "p"),
                           ("Concept_Separer", "p")]),
     ]),
+    ("Esquisse", [
+        ("Esquisse", [("FastCad_Esquisse", "G")]),
+        # Outils de dessin toujours disponibles : hors esquisse, ils en ouvrent une sur la
+        # face ou le plan sélectionné (sinon le plan XY) puis se lancent (fastcad_commands.DESSIN)
+        ("Géométrie", [("FastCad_DessinPolyligne", "G"), ("FastCad_DessinLigne", "p"),
+                       ("FastCad_DessinRectangle", "p"), ("FastCad_DessinCercle", "p"),
+                       ("FastCad_DessinArc", "p"), ("FastCad_DessinOblong", "p"),
+                       ("Sketcher_CreateFillet", "i"), ("Sketcher_Trimming", "i"),
+                       ("Sketcher_ToggleConstruction", "i")]),
+        # Contraintes et fin d'esquisse : actives seulement dans une esquisse ouverte
+        ("Contraintes", [("Sketcher_Dimension", "G"), ("Sketcher_ConstrainCoincidentUnified", "i"),
+                         ("Sketcher_ConstrainHorizontal", "i"), ("Sketcher_ConstrainVertical", "i"),
+                         ("Sketcher_ConstrainParallel", "i"), ("Sketcher_ConstrainPerpendicular", "i"),
+                         ("Sketcher_ConstrainTangent", "i"), ("Sketcher_ConstrainEqual", "i"),
+                         ("Sketcher_ConstrainSymmetric", "i"), ("Sketcher_ConstrainLock", "i")]),
+        ("Volume", [("FastCad_Extruder", "G"), ("FastCad_Revolution", "G")]),
+        ("Terminer", [("Sketcher_ViewSketch", "i"), ("Sketcher_LeaveSketch", "G")]),
+    ]),
     ("Créer", [
         ("Primitives", [("FastCad_Boite", "G"), ("FastCad_Cylindre", "G"),
                         ("FastCad_Sphere", "p"), ("FastCad_Cone", "p")]),
-        ("Esquisse", [("FastCad_Esquisse", "G"), ("FastCad_Extruder", "G"),
-                      ("FastCad_Revolution", "G")]),
         ("Référence", [("FastCad_Plan", "G")]),
     ]),
     ("Vue", [
@@ -67,20 +84,9 @@ RUBAN = [
     ]),
 ]
 
-# Onglet contextuel : n'apparaît que pendant l'édition d'une esquisse
-RUBAN_ESQUISSE = ("Esquisse", [
-    ("Géométrie", [("Sketcher_CreatePolyline", "G"), ("Sketcher_CreateLine", "p"),
-                   ("Sketcher_CreateRectangle", "p"), ("Sketcher_CreateCircle", "p"),
-                   ("Sketcher_CreateArc", "p"), ("Sketcher_CreateSlot", "p"),
-                   ("Sketcher_CreateFillet", "p"), ("Sketcher_Trimming", "p"),
-                   ("Sketcher_ToggleConstruction", "p")]),
-    ("Contraintes", [("Sketcher_Dimension", "G"), ("Sketcher_ConstrainCoincidentUnified", "p"),
-                     ("Sketcher_ConstrainHorizontal", "p"), ("Sketcher_ConstrainVertical", "p"),
-                     ("Sketcher_ConstrainParallel", "p"), ("Sketcher_ConstrainPerpendicular", "p"),
-                     ("Sketcher_ConstrainTangent", "p"), ("Sketcher_ConstrainEqual", "p"),
-                     ("Sketcher_ConstrainSymmetric", "p"), ("Sketcher_ConstrainLock", "p")]),
-    ("Terminer", [("Sketcher_ViewSketch", "p"), ("Sketcher_LeaveSketch", "G")]),
-])
+# Onglet ouvert automatiquement à l'entrée dans une esquisse (titre en couleur d'accent
+# tant que l'esquisse est ouverte)
+ONGLET_ESQUISSE = "Esquisse"
 
 # ---------------------------------------------------------------------------
 # MENUS (barre de menus en haut de l'écran sur Mac) : seulement Fichier et Édition,
@@ -135,10 +141,10 @@ RACCOURCIS = {
     "Std_Delete": "Del",
     "Std_Undo": "Ctrl+Z",
     "Std_Redo": "Ctrl+Shift+Z",
-    "Sketcher_CreateLine": "L",
-    "Sketcher_CreateRectangle": "R",
-    "Sketcher_CreateCircle": "C",
-    "Sketcher_CreateArc": "A",
+    "FastCad_DessinLigne": "L",
+    "FastCad_DessinRectangle": "R",
+    "FastCad_DessinCercle": "C",
+    "FastCad_DessinArc": "A",
     "Sketcher_Dimension": "D",
 }
 
