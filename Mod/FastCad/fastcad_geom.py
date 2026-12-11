@@ -198,3 +198,158 @@ def revolution(face, centre, axe, angle_deg, cible=None, enlever=False):
         except Exception:
             raise GeomError("La révolution ne donne pas de solide (l'axe coupe-t-il le contour ?).")
     return _appliquer_sur_cible(corps, cible, not enlever, "Révolution")
+
+
+# ---------------------------------------------------------------------------
+# ESQUISSE : zones fermées, déplacement de courbes, suppression d'un congé
+# (outils Tirer, Déplacer et Combler utilisés dans une esquisse ouverte)
+# ---------------------------------------------------------------------------
+
+def regions_esquisse(forme):
+    """Zones fermées d'une esquisse (faces planes, trous compris), en coordonnées globales."""
+    fils = [w for w in forme.Wires if w.isClosed()]
+    if not fils:
+        raise GeomError("L'esquisse ne contient aucun contour fermé.")
+    try:
+        faces = Part.makeFace(fils, "Part::FaceMakerBullseye").Faces
+    except Exception as exc:
+        raise GeomError(f"Impossible de former les zones de l'esquisse : {exc}")
+    faces = [f for f in faces if f.Area > TOL]
+    if not faces:
+        raise GeomError("Les contours de l'esquisse ne forment aucune zone.")
+    return faces
+
+
+def _extremites(geo):
+    """(1, début), (2, fin) d'une géométrie d'esquisse ouverte, sinon liste vide."""
+    try:
+        return [(1, App.Vector(geo.StartPoint)), (2, App.Vector(geo.EndPoint))]
+    except Exception:
+        return []
+
+
+def _est_segment(geo):
+    return geo.TypeId == "Part::GeomLineSegment"
+
+
+def plan_combler_esquisse(geometries, indice, tol=1e-6):
+    """Prépare la suppression d'un congé (arc) ou d'un chanfrein (segment) d'esquisse :
+    les deux segments voisins sont prolongés jusqu'à leur coin.
+    Renvoie {"coin": Vector, "voisins": [(indice, extrémité), (indice, extrémité)]}."""
+    cible = geometries[indice]
+    bouts = _extremites(cible)
+    if not bouts:
+        raise GeomError("Combler : choisis un arc de congé ou un segment de chanfrein.")
+    voisins = []
+    for _, p in bouts:
+        trouves = []
+        for j, g in enumerate(geometries):
+            if j == indice:
+                continue
+            for pos, q in _extremites(g):
+                if (q - p).Length < tol:
+                    trouves.append((j, pos))
+        if len(trouves) != 1:
+            raise GeomError("Combler : ce congé ou chanfrein doit relier exactement deux courbes.")
+        voisins.append(trouves[0])
+    (ia, pa), (ib, pb) = voisins
+    if ia == ib:
+        raise GeomError("Combler : les deux bouts touchent la même courbe.")
+    ga, gb = geometries[ia], geometries[ib]
+    if not (_est_segment(ga) and _est_segment(gb)):
+        raise GeomError("Combler : les deux courbes voisines doivent être des segments de droite.")
+    # Intersection des deux droites (dans le plan de l'esquisse, z = 0)
+    a0, a1 = App.Vector(ga.StartPoint), App.Vector(ga.EndPoint)
+    b0, b1 = App.Vector(gb.StartPoint), App.Vector(gb.EndPoint)
+    da, db = a1 - a0, b1 - b0
+    den = da.x * db.y - da.y * db.x
+    if abs(den) < 1e-12 * max(1.0, da.Length * db.Length):
+        raise GeomError("Combler : les deux segments voisins sont parallèles, pas de coin.")
+    w = b0 - a0
+    s = (w.x * db.y - w.y * db.x) / den
+    coin = a0 + da * s
+    # Le coin doit prolonger chaque segment du côté du congé, pas le retourner
+    for (j, pos) in voisins:
+        g = geometries[j]
+        fixe = App.Vector(g.StartPoint if pos == 2 else g.EndPoint)
+        bout = App.Vector(g.EndPoint if pos == 2 else g.StartPoint)
+        if (coin - fixe).dot(bout - fixe) <= 0:
+            raise GeomError("Combler : le coin tomberait de l'autre côté d'un segment.")
+    return {"coin": App.Vector(coin.x, coin.y, 0), "voisins": voisins}
+
+
+def combler_esquisse(sk, indice):
+    """Supprime le congé ou le chanfrein `indice` d'une esquisse et prolonge les deux
+    segments voisins jusqu'à leur coin, reliés par une coïncidence."""
+    import Sketcher
+    plan = plan_combler_esquisse(list(sk.Geometry), indice)
+    sk.delGeometry(indice)
+    voisins = [(j - 1 if j > indice else j, pos) for j, pos in plan["voisins"]]
+    geos = [g.copy() for g in sk.Geometry]
+    for j, pos in voisins:
+        if pos == 1:
+            geos[j].StartPoint = plan["coin"]
+        else:
+            geos[j].EndPoint = plan["coin"]
+    sk.Geometry = geos
+    (ja, pa), (jb, pb) = voisins
+    sk.addConstraint(Sketcher.Constraint("Coincident", ja, pa, jb, pb))
+    if sk.solve() != 0:
+        raise GeomError("Combler : les contraintes de l'esquisse empêchent de refermer le coin.")
+    return plan["coin"]
+
+
+def centre_geometries(geometries, indices):
+    """Centre de la boîte englobante des géométries choisies (repère de l'esquisse)."""
+    bb = None
+    for i in indices:
+        b = geometries[i].toShape().BoundBox
+        bb = b if bb is None else bb.united(b)
+    if bb is None:
+        raise GeomError("Aucune courbe choisie.")
+    return App.Vector(bb.Center.x, bb.Center.y, 0)
+
+
+def geometries_deplacees(geometries, indices, translation=None, angle_deg=0.0, centre=None):
+    """Copies des géométries, celles de `indices` tournées autour de `centre` puis
+    translatées (repère de l'esquisse)."""
+    translation = translation or App.Vector()
+    centre = centre or App.Vector()
+    # Matrice : ramener le centre à l'origine, tourner autour de Z, revenir, translater
+    m = App.Matrix()
+    m.move(-centre)
+    r = App.Matrix()
+    r.rotateZ(math.radians(angle_deg))
+    m = r.multiply(m)
+    t = App.Matrix()
+    t.move(centre + translation)
+    m = t.multiply(m)
+    nouvelles = [g.copy() for g in geometries]
+    for i in indices:
+        nouvelles[i].transform(m)
+    return nouvelles
+
+
+def deplacer_esquisse(sk, indices, translation=None, angle_deg=0.0, centre=None):
+    """Déplace des courbes d'esquisse ; les courbes reliées suivent (comme SpaceClaim).
+    Les courbes déplacées sont bloquées le temps de résoudre l'esquisse, puis libérées.
+    Une rotation retire leurs contraintes horizontale et verticale, devenues fausses."""
+    import Sketcher
+    indices = sorted(set(indices))
+    if not indices:
+        raise GeomError("Aucune courbe choisie.")
+    if abs(angle_deg) > 1e-12:
+        for k in range(sk.ConstraintCount - 1, -1, -1):
+            c = sk.Constraints[k]
+            if c.Type in ("Horizontal", "Vertical") and c.First in indices and c.Second < 0:
+                sk.delConstraint(k)
+    sk.Geometry = geometries_deplacees(list(sk.Geometry), indices, translation, angle_deg, centre)
+    debut = sk.ConstraintCount
+    for i in indices:
+        sk.addConstraint(Sketcher.Constraint("Block", i))
+    resultat = sk.solve()
+    for k in range(sk.ConstraintCount - 1, debut - 1, -1):
+        sk.delConstraint(k)
+    if resultat != 0:
+        raise GeomError("Déplacer : les contraintes de l'esquisse empêchent ce déplacement.")
+    return resultat

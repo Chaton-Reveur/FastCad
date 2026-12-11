@@ -131,10 +131,14 @@ class Commande:
     aide = ""
     raccourci = ""
 
+    pour_edition = False   # reste actif pendant l'édition d'une esquisse
+
     def GetResources(self):
         res = {"Pixmap": icone(self.icone), "MenuText": self.texte, "ToolTip": self.aide}
         if self.raccourci:
             res["Accel"] = self.raccourci
+        if self.pour_edition:
+            res["CmdType"] = "ForEdit"
         return res
 
     def IsActive(self):
@@ -227,6 +231,7 @@ class GroupeSelectionner:
 
 class Tirer(Commande):
     icone = "Tirer"
+    pour_edition = True
     texte = "Tirer"
     aide = ("Face(s) plane(s) : décaler le long de la normale (+ ajoute, − enlève).\n"
             "Face cylindrique : changer le diamètre du trou ou du bossage.\n"
@@ -328,6 +333,7 @@ class DialogueDeplacer(QtGui.QDialog):
 
 class Deplacer(Commande):
     icone = "Deplacer"
+    pour_edition = True
     texte = "Déplacer"
     aide = ("Objet(s) entier(s) : translation et rotation.\n"
             "Face(s) d'un perçage, d'une poche ou d'un bossage : déplace la fonction dans le corps.\n"
@@ -365,6 +371,7 @@ class Deplacer(Commande):
 
 class Combler(Commande):
     icone = "Combler"
+    pour_edition = True
     texte = "Combler"
     aide = ("Supprime les faces sélectionnées (congés, chanfreins, trous, bossages, logos) "
             "et rebouche le corps.")

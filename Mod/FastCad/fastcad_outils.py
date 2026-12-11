@@ -200,6 +200,38 @@ def noeud_fantome(forme, couleur, transparence=0.55):
     return sep
 
 
+def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
+    """Lignes brisées (listes de points) : aperçu de courbes, anneau de rotation."""
+    coin = _coin()
+    sep = _separateur_non_selectionnable()
+    if devant:
+        try:
+            profondeur = coin.SoDepthBuffer()
+            profondeur.test = False
+            sep.addChild(profondeur)
+        except Exception:
+            pass
+    teinte = coin.SoBaseColor()
+    teinte.rgb = couleur
+    sep.addChild(teinte)
+    trait = coin.SoDrawStyle()
+    trait.lineWidth = epaisseur
+    sep.addChild(trait)
+    points, nombres = [], []
+    for pl in polylignes:
+        if len(pl) < 2:
+            continue
+        points.extend([p.x, p.y, p.z] for p in pl)
+        nombres.append(len(pl))
+    coords = coin.SoCoordinate3()
+    coords.point.setValues(0, len(points), points)
+    sep.addChild(coords)
+    lignes = coin.SoLineSet()
+    lignes.numVertices.setValues(0, len(nombres), nombres)
+    sep.addChild(lignes)
+    return sep
+
+
 class Calque:
     """Ensemble de nœuds temporaires ajoutés à la scène d'une vue."""
 
@@ -998,9 +1030,14 @@ def installer():
     FC.afficher_resultat = resultat
     commandes = dict(CC.COMMANDES)
     commandes.update(FC.COMMANDES)
+    import fastcad_esquisse
+    # Dans une esquisse ouverte, Tirer, Déplacer et Combler ont leur version 2D (fastcad_esquisse)
+    en_esquisse = ("Concept_Tirer", "Concept_Deplacer", "Concept_Combler")
     # Tirer : toujours interactif
     tirer = commandes["Concept_Tirer"]
-    tirer.Activated = lambda: (arreter() if isinstance(outil_actif(), OutilTirer) else demarrer(OutilTirer()))
+    tirer.Activated = lambda: (fastcad_esquisse.lancer("Concept_Tirer")
+                               or (arreter() if isinstance(outil_actif(), OutilTirer)
+                                   else demarrer(OutilTirer())))
     # Les autres : immédiat si la sélection suffit, sinon attente de sélection
     for nom, (titre, consigne, minimum, auto, persistant) in SPECS.items():
         cmd = commandes.get(nom)
@@ -1010,6 +1047,8 @@ def installer():
 
         def activer(nom=nom, original=original, titre=titre, consigne=consigne, minimum=minimum,
                     auto=auto, persistant=persistant):
+            if nom in en_esquisse and fastcad_esquisse.lancer(nom):
+                return
             o = outil_actif()
             if isinstance(o, OutilSelection) and o.nom == nom:
                 if auto:

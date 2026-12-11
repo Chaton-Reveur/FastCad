@@ -429,6 +429,8 @@ class Dessin(Commande):
                 "CmdType": "ForEdit"}
 
     def Activated(self):
+        import fastcad_outils
+        fastcad_outils.arreter()       # un outil FastCad en cours (Déplacer en esquisse…) cède la place
         if esquisse_en_edition() is not None:
             Gui.runCommand(self.commande)
             return
@@ -455,6 +457,16 @@ DESSIN = {
     "FastCad_DessinCercle": ("Sketcher_CreateCircle", "Cercle", "Cercle par centre et rayon."),
     "FastCad_DessinArc": ("Sketcher_CreateArc", "Arc", "Arc par centre, début et fin."),
     "FastCad_DessinOblong": ("Sketcher_CreateSlot", "Oblong", "Trou oblong (rainure)."),
+    "FastCad_DessinPolygone": ("Sketcher_CreateRegularPolygon", "Polygone",
+                               "Polygone régulier (nombre de côtés dans le panneau)."),
+    "FastCad_DessinCercle3P": ("Sketcher_Create3PointCircle", "Cercle 3 points",
+                               "Cercle passant par trois points."),
+    "FastCad_DessinArc3P": ("Sketcher_Create3PointArc", "Arc 3 points",
+                            "Arc par son début, sa fin et un point de passage."),
+    "FastCad_DessinEllipse": ("Sketcher_CreateEllipseByCenter", "Ellipse",
+                              "Ellipse par son centre et ses deux demi-axes."),
+    "FastCad_DessinSpline": ("Sketcher_CreateBSpline", "Spline", "Courbe libre par points de contrôle."),
+    "FastCad_DessinPoint": ("Sketcher_CreatePoint", "Point", "Point isolé."),
 }
 
 

@@ -77,6 +77,107 @@ def esquisse():
     except GeomError: check("esquisse ouverte -> erreur", True)
 t("esquisse", esquisse)
 
+
+# --- Outils Tirer, Déplacer, Combler dans une esquisse ---
+def _rectangle(doc, nom, conge=None, chanfrein=None):
+    """Rectangle 40 x 20 ; coin (40, 20) arrondi (congé R) ou chanfreiné (c)."""
+    sk = doc.addObject("Sketcher::SketchObject", nom)
+    if conge:
+        r = conge
+        segs = [(V(0, 0, 0), V(40, 0, 0)), (V(40, 0, 0), V(40, 20 - r, 0)),
+                (V(40 - r, 20, 0), V(0, 20, 0)), (V(0, 20, 0), V(0, 0, 0))]
+    elif chanfrein:
+        c = chanfrein
+        segs = [(V(0, 0, 0), V(40, 0, 0)), (V(40, 0, 0), V(40, 20 - c, 0)),
+                (V(40 - c, 20, 0), V(0, 20, 0)), (V(0, 20, 0), V(0, 0, 0))]
+    else:
+        segs = [(V(0, 0, 0), V(40, 0, 0)), (V(40, 0, 0), V(40, 20, 0)),
+                (V(40, 20, 0), V(0, 20, 0)), (V(0, 20, 0), V(0, 0, 0))]
+    for a_, b_ in segs:
+        sk.addGeometry(Part.LineSegment(a_, b_))
+    sk.addConstraint(Sketcher.Constraint("Horizontal", 0)); sk.addConstraint(Sketcher.Constraint("Horizontal", 2))
+    sk.addConstraint(Sketcher.Constraint("Vertical", 1)); sk.addConstraint(Sketcher.Constraint("Vertical", 3))
+    sk.addConstraint(Sketcher.Constraint("Coincident", 0, 2, 1, 1))
+    sk.addConstraint(Sketcher.Constraint("Coincident", 2, 2, 3, 1))
+    sk.addConstraint(Sketcher.Constraint("Coincident", 3, 2, 0, 1))
+    if conge:
+        arc = Part.ArcOfCircle(Part.Circle(V(40 - r, 20 - r, 0), V(0, 0, 1), r), 0, math.pi / 2)
+        k = sk.addGeometry(arc)
+        sk.addConstraint(Sketcher.Constraint("Coincident", 1, 2, k, 1))
+        sk.addConstraint(Sketcher.Constraint("Coincident", k, 2, 2, 1))
+        sk.addConstraint(Sketcher.Constraint("Tangent", 1, 2, k, 1))
+    elif chanfrein:
+        k = sk.addGeometry(Part.LineSegment(V(40, 20 - c, 0), V(40 - c, 20, 0)))
+        sk.addConstraint(Sketcher.Constraint("Coincident", 1, 2, k, 1))
+        sk.addConstraint(Sketcher.Constraint("Coincident", k, 2, 2, 1))
+    else:
+        sk.addConstraint(Sketcher.Constraint("Coincident", 1, 2, 2, 1))
+    doc.recompute()
+    return sk
+
+def _coins(sk):
+    return sorted({(round(g.StartPoint.x, 6), round(g.StartPoint.y, 6)) for g in sk.Geometry} |
+                  {(round(g.EndPoint.x, 6), round(g.EndPoint.y, 6)) for g in sk.Geometry})
+
+def esquisse_outils():
+    doc = App.newDocument("EsquisseOutils")
+    # Zones fermées
+    sk = _rectangle(doc, "Zones")
+    sk.addGeometry(Part.Circle(V(10, 10, 0), V(0, 0, 1), 4))
+    sk.addGeometry(Part.Circle(V(80, 10, 0), V(0, 0, 1), 5))
+    doc.recompute()
+    zones = F.regions_esquisse(sk.Shape)
+    aires = sorted(round(z.Area, 3) for z in zones)
+    check("zones : rectangle troué et disque séparés", len(zones) == 2
+          and aires == sorted([round(800 - math.pi * 16, 3), round(math.pi * 25, 3)]), aires)
+    ouverte = doc.addObject("Sketcher::SketchObject", "Ouverte")
+    ouverte.addGeometry(Part.LineSegment(V(0, 0, 0), V(10, 0, 0))); doc.recompute()
+    try:
+        F.regions_esquisse(ouverte.Shape); check("zones : esquisse ouverte refusée", False)
+    except GeomError:
+        check("zones : esquisse ouverte refusée", True)
+    # Combler un congé
+    sk = _rectangle(doc, "Conge", conge=5)
+    F.combler_esquisse(sk, 4); doc.recompute()
+    check("combler congé : arc supprimé, 4 segments", sk.GeometryCount == 4
+          and all(g.TypeId == "Part::GeomLineSegment" for g in sk.Geometry))
+    check("combler congé : coin (40, 20) refermé", _coins(sk) == [(0, 0), (0, 20), (40, 0), (40, 20)], _coins(sk))
+    check("combler congé : contour fermé, aire 800", abs(F.regions_esquisse(sk.Shape)[0].Area - 800) < 1e-6)
+    check("combler congé : esquisse sans conflit", sk.solve() == 0)
+    # Combler un chanfrein
+    sk = _rectangle(doc, "Chanfrein", chanfrein=6)
+    F.combler_esquisse(sk, 4); doc.recompute()
+    check("combler chanfrein : coin refermé", sk.GeometryCount == 4 and _coins(sk) == [(0, 0), (0, 20), (40, 0), (40, 20)], _coins(sk))
+    # Refus : segment entre deux courbes parallèles, segment isolé
+    sk = _rectangle(doc, "Refus")
+    try:
+        F.plan_combler_esquisse(list(sk.Geometry), 1); check("combler : côté entre deux parallèles refusé", False)
+    except GeomError:
+        check("combler : côté entre deux parallèles refusé", True)
+    seul = doc.addObject("Sketcher::SketchObject", "Seul")
+    seul.addGeometry(Part.LineSegment(V(0, 0, 0), V(5, 5, 0))); doc.recompute()
+    try:
+        F.plan_combler_esquisse(list(seul.Geometry), 0); check("combler : segment isolé refusé", False)
+    except GeomError:
+        check("combler : segment isolé refusé", True)
+    # Déplacer : un côté étire le rectangle, tout le rectangle se translate, rotation
+    sk = _rectangle(doc, "Etirer")
+    F.deplacer_esquisse(sk, [1], translation=V(5, 0, 0)); doc.recompute()
+    check("déplacer un côté : le rectangle s'étire à 45 x 20", _coins(sk) == [(0, 0), (0, 20), (45, 0), (45, 20)], _coins(sk))
+    check("déplacer : contraintes provisoires retirées", sk.ConstraintCount == 8, sk.ConstraintCount)
+    sk = _rectangle(doc, "Translater")
+    F.deplacer_esquisse(sk, [0, 1, 2, 3], translation=V(3, 4, 0)); doc.recompute()
+    check("déplacer tout : translation (3, 4)", _coins(sk) == [(3, 4), (3, 24), (43, 4), (43, 24)], _coins(sk))
+    sk = _rectangle(doc, "Tourner")
+    c = F.centre_geometries(list(sk.Geometry), [0, 1, 2, 3])
+    F.deplacer_esquisse(sk, [0, 1, 2, 3], angle_deg=90, centre=c); doc.recompute()
+    check("tourner tout de 90° : 20 x 40 autour du centre", _coins(sk) == [(10, -10), (10, 30), (30, -10), (30, 30)], _coins(sk))
+    check("tourner : horizontales et verticales retirées, esquisse sans conflit",
+          sk.solve() == 0 and all(x.Type not in ("Horizontal", "Vertical") for x in sk.Constraints))
+    App.closeDocument("EsquisseOutils")
+
+t("esquisse_outils", esquisse_outils)
+
 ok = sum(1 for r in R if r[1])
 # Bilan écrit dans un fichier : la sortie console de FreeCAD n'est pas fiable pour un script
 # (et l'affichage peut échouer si la locale n'est pas UTF-8)
