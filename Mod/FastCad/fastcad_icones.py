@@ -141,6 +141,42 @@ ICONES = {
     "FastCad_MesureAngle": '<path d="M4 20h16M4 20L15 5"/><path d="M11 20a7 7 0 0 0-2.4-5.3" stroke="A"/>',
     "FastCad_MesureRayon": ('<circle cx="12" cy="12" r="9"/><path d="M12 12l6-6" stroke="A"/>'
                             + _pt(12, 12, "C")),
+    # ---------- Réparer ----------
+    # Solidifier : deux faces écartées réunies (aiguille), espace refermé, face qui revient
+    "FastCad_Coudre": ('<path d="M3 15l6-3v8l-6 3zM21 15l-6-3v8l6 3z"/>'
+                       '<path d="M9 14l6 0M9 17l6 0M9 20l6 0" stroke="A"/>'),
+    "FastCad_Espaces": ('<path d="M3 9h7v10H3M21 9h-7v10h7"/>'
+                        '<path d="M10 5v3M14 5v3M10 14h4M12 12l2 2-2 2" stroke="A"/>'),
+    "FastCad_FacesManquantes": ('<path d="M12 3l8 4.5-8 4.5-8-4.5zM4 7.5v9L12 21v-9"/>'
+                                + _face(F_DROITE, ".3")
+                                + '<path d="M20 7.5v9L12 21" stroke="A" stroke-dasharray="1.6 2"/>'),
+    # Arêtes et faces en trop
+    "FastCad_AretesDivisees": ('<path d="M4 18L20 6"/>'
+                               + _pt(12, 12) + '<path d="M9 9l-2-2M15 15l2 2" stroke="A"/>'),
+    "FastCad_AretesSurnumeraires": ('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/>'
+                                    '<path d="M12 5v14" stroke="A" stroke-dasharray="2 2"/>'),
+    "FastCad_FacesDupliquees": ('<rect x="3.5" y="8" width="12" height="12" rx="1.5"/>'
+                                '<rect x="8.5" y="3.5" width="12" height="12" rx="1.5" stroke="A"/>'),
+    # Courbes
+    "FastCad_AjusterCourbes": ('<path d="M3 19l3-6 3-3 4-2 4 0 4 2"/>'
+                               '<path d="M3 16c4-9 12-11 18-7" stroke="A"/>'),
+    "FastCad_EspacesCourbes": ('<path d="M3 17c3-8 6-9 8-9M21 17c-3-8-6-9-8-9"/>'
+                               + _pt(11, 8) + _pt(13, 8)),
+    "FastCad_CourbesDupliquees": ('<path d="M3 18c4-10 10-12 18-10"/>'
+                                  '<path d="M3 14c4-10 10-12 18-10" stroke="A" stroke-dasharray="2 2"/>'),
+    "FastCad_PetitesCourbes": ('<path d="M3 16l8-2M13 14l8-4"/>'
+                               '<path d="M11 14l2 0" stroke="A" stroke-width="3"/>'
+                               '<circle cx="12" cy="14" r="4" stroke="A"/>'),
+    # Ajuster
+    "FastCad_FusionnerFaces": ('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/>'
+                               + _face("M5 6.5h14v11H5z", ".35")
+                               + '<path d="M9 12h6M13 10l2 2-2 2" stroke="A"/>'),
+    "FastCad_PetitesFaces": ('<path d="M3 8h18M3 16h18"/>'
+                             + _face("M3 11h18v2H3z", ".9")),
+    "FastCad_Simplifier": ('<path d="M3 9c3-3 5 3 8 0s5-3 8 0"/>'
+                           '<path d="M3 16h18" stroke="A"/><path d="M12 11v3M10.5 12.5L12 14l1.5-1.5" stroke="A"/>'),
+    "FastCad_AretesInexactes": ('<path d="M4 18L20 6"/>'
+                                '<path d="M4 15.5L18 5M6 20.5L20 10" stroke="A" stroke-dasharray="1.5 2"/>'),
     # ---------- Esquisse : géométrie ----------
     "Sketcher_CreatePolyline": '<path d="M3 19l5-9 5 5 8-11"/>' + _pt(3, 19) + _pt(8, 10) + _pt(13, 15) + _pt(21, 4),
     "Sketcher_CreateLine": '<path d="M5 19L19 5"/>' + _pt(5, 19) + _pt(19, 5),

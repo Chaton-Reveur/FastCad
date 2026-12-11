@@ -11,6 +11,7 @@ import Part
 from PySide import QtGui
 
 import fastcad_geom as F
+import fastcad_reparer
 from concept_commands import appliquer, avertir, executer, sous_elements
 from concept_geom import GeomError, owner_solid
 
@@ -611,6 +612,24 @@ class OuvrirFreeCAD(Commande):
 
 
 # ---------------------------------------------------------------------------
+# RÉPARER : outils interactifs (fastcad_outils.OutilReparer, noyau fastcad_reparer)
+# ---------------------------------------------------------------------------
+
+class Reparer(Commande):
+    def __init__(self, nom, spec):
+        self.nom = nom
+        self.icone, self.texte, self.aide = nom, spec["titre"], spec["aide"]
+
+    def Activated(self):
+        import fastcad_outils as O
+        o = O.outil_actif()
+        if isinstance(o, O.OutilReparer) and o.nom == self.nom:
+            O.arreter()          # re-clic sur l'outil actif : on le quitte
+        else:
+            O.demarrer(O.OutilReparer(self.nom))
+
+
+# ---------------------------------------------------------------------------
 # Enregistrement
 # ---------------------------------------------------------------------------
 
@@ -642,6 +661,7 @@ COMMANDES = {
     "FastCad_OuvrirFreeCAD": OuvrirFreeCAD(),
 }
 COMMANDES.update({nom: Dessin(*v) for nom, v in DESSIN.items()})
+COMMANDES.update({nom: Reparer(nom, spec) for nom, spec in fastcad_reparer.OUTILS.items()})
 
 # Les outils de dessin prennent l'icône au trait de l'outil Sketcher qu'ils lancent
 import fastcad_icones  # noqa: E402

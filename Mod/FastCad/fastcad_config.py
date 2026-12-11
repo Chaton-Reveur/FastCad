@@ -91,6 +91,18 @@ RUBAN = [
                      ("FastCad_MesureRayon", "G")]),
         ("Contrôle", [("Concept_Verifier", "G")]),
     ]),
+    # Chaque outil analyse la sélection (sinon les corps visibles), montre les problèmes en
+    # orange et corrige avec Entrée ; tolérance tapée au clavier (fastcad_outils.OutilReparer)
+    ("Réparer", [
+        ("Solidifier", [("FastCad_Coudre", "G"), ("FastCad_Espaces", "G"),
+                        ("FastCad_FacesManquantes", "G")]),
+        ("Réparer", [("FastCad_AretesDivisees", "p"), ("FastCad_AretesSurnumeraires", "p"),
+                     ("FastCad_FacesDupliquees", "p")]),
+        ("Réparer les courbes", [("FastCad_AjusterCourbes", "G"), ("FastCad_EspacesCourbes", "p"),
+                                 ("FastCad_CourbesDupliquees", "p"), ("FastCad_PetitesCourbes", "p")]),
+        ("Ajuster", [("FastCad_FusionnerFaces", "G"), ("FastCad_PetitesFaces", "p"),
+                     ("FastCad_Simplifier", "p"), ("FastCad_AretesInexactes", "p")]),
+    ]),
 ]
 
 # Onglet ouvert automatiquement à l'entrée dans une esquisse (titre en couleur d'accent

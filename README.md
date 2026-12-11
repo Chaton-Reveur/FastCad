@@ -126,6 +126,7 @@ chore: ignorer les réglages locaux de Claude Code
 | `fastcad_theme.py` | couleurs, accent, vue 3D, animation de survol |
 | `fastcad_icones.py` | icônes (C = corps gris, A = accent orange) |
 | `fastcad_outils.py` | outils interactifs (Tirer à la souris, outil d'abord, consignes, mesures dans la vue) |
+| `fastcad_reparer.py` | outils de l'onglet Réparer : analyse et correction des formes, sans interface (testé par `tests/test_reparer.py`) |
 | `fastcad_maj.py` | vérification, téléchargement et installation des mises à jour |
 
 Une modification du dépôt arrive dans l'application à la version publiée suivante.
