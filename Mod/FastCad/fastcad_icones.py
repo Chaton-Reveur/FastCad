@@ -154,6 +154,28 @@ ICONES = {
     "Sketcher_Trimming": ('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/>'
                           '<path d="M8 7.5L20 17M8 16.5L20 7" stroke="A"/>'),
     "Sketcher_ToggleConstruction": '<path d="M4 20L20 4" stroke="A" stroke-dasharray="2.5 2.5"/>',
+    "Sketcher_CreateRegularPolygon": ('<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/>' + _pt(12, 12)),
+    "Sketcher_Create3PointCircle": ('<circle cx="12" cy="12" r="8"/>'
+                                    + _pt(4, 12) + _pt(17.7, 6.3) + _pt(17.7, 17.7)),
+    "Sketcher_Create3PointArc": '<path d="M4 18a9 9 0 0 1 16 0"/>' + _pt(4, 18) + _pt(12, 9.5) + _pt(20, 18),
+    "Sketcher_CreateEllipseByCenter": '<ellipse cx="12" cy="12" rx="9" ry="5.5"/>' + _pt(12, 12),
+    "Sketcher_CreateBSpline": ('<path d="M3 17c4-12 8 8 11-2s5-6 7-8"/>'
+                               '<path d="M3 17L8 5l6 9 7-8" stroke="A" stroke-opacity=".45" '
+                               'stroke-dasharray="2 2"/>' + _pt(3, 17) + _pt(21, 6)),
+    "Sketcher_CreatePoint": '<path d="M8 12h8M12 8v8" stroke-opacity=".45"/>' + _pt(12, 12),
+    "Sketcher_CreateChamfer": ('<path d="M5 21V13l8-8h8" stroke-opacity=".35"/>'
+                               '<path d="M5 13l8-8" stroke="A"/>'),
+    "Sketcher_Offset": ('<rect x="7" y="7" width="10" height="10" rx="1"/>'
+                        '<rect x="3" y="3" width="18" height="18" rx="3" stroke="A"/>'),
+    "Sketcher_Extend": ('<path d="M3 21l8-8"/><path d="M11 13l5.5-5.5" stroke="A" stroke-dasharray="2.5 2"/>'
+                        '<path d="M13 3l8 8"/>' + _pt(11, 13)),
+    "Sketcher_Split": '<path d="M3 17L10 10M14 14l7-7"/>' + _pt(12, 12) + '<path d="M9 5l6 14" stroke="A"/>',
+    "Sketcher_Projection": ('<path d="M4 6h10l6 6H10z" stroke-opacity=".55"/>'
+                            '<path d="M7 21h12" stroke="A"/><path d="M8 12v6M16 12v6" stroke="A" '
+                            'stroke-dasharray="2 2"/>'),
+    "Sketcher_SwitchVirtualSpace": ('<path d="M4 12h16" stroke-opacity=".4"/>'
+                                    '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z" stroke="A"/>'
+                                    '<circle cx="12" cy="12" r="2.5"/>'),
     # ---------- Esquisse : contraintes ----------
     "Sketcher_Dimension": ('<path d="M4 7v10M20 7v10"/>'
                            '<path d="M4 12h16M7 9.5L4 12l3 2.5M17 9.5l3 2.5-3 2.5" stroke="A"/>'),

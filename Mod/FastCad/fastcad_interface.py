@@ -728,6 +728,11 @@ def _surveiller():
     en_esquisse = (en_edition is not None
                    and getattr(en_edition.Object, "TypeId", "") == "Sketcher::SketchObject")
     _mettre_a_jour_onglet_esquisse(en_esquisse)
+    # Un outil d'esquisse (Déplacer, Combler) s'arrête quand l'esquisse se ferme
+    import fastcad_outils
+    o = fastcad_outils.outil_actif()
+    if o is not None and getattr(o, "esquisse", None) is not None and not en_esquisse:
+        fastcad_outils.arreter()
     if en_esquisse and _forme()["monochrome"]:
         _forcer_icones(_COMMANDES_ESQUISSE)
     mw = Gui.getMainWindow()

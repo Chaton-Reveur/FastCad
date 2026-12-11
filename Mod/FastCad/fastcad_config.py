@@ -46,17 +46,26 @@ RUBAN = [
         ("Esquisse", [("FastCad_Esquisse", "G")]),
         # Outils de dessin toujours disponibles : hors esquisse, ils en ouvrent une sur la
         # face ou le plan sélectionné (sinon le plan XY) puis se lancent (fastcad_commands.DESSIN)
-        ("Géométrie", [("FastCad_DessinPolyligne", "G"), ("FastCad_DessinLigne", "p"),
-                       ("FastCad_DessinRectangle", "p"), ("FastCad_DessinCercle", "p"),
-                       ("FastCad_DessinArc", "p"), ("FastCad_DessinOblong", "p"),
-                       ("Sketcher_CreateFillet", "i"), ("Sketcher_Trimming", "i"),
-                       ("Sketcher_ToggleConstruction", "i")]),
-        # Contraintes et fin d'esquisse : actives seulement dans une esquisse ouverte
+        ("Créer", [("FastCad_DessinPolyligne", "G"), ("FastCad_DessinLigne", "p"),
+                   ("FastCad_DessinRectangle", "p"), ("FastCad_DessinCercle", "p"),
+                   ("FastCad_DessinArc", "p"), ("FastCad_DessinOblong", "p"),
+                   ("FastCad_DessinPolygone", "i"), ("FastCad_DessinCercle3P", "i"),
+                   ("FastCad_DessinArc3P", "i"), ("FastCad_DessinEllipse", "i"),
+                   ("FastCad_DessinSpline", "i"), ("FastCad_DessinPoint", "i")]),
+        # Modifier, contraintes, fin d'esquisse : actifs seulement dans une esquisse ouverte
+        ("Modifier", [("Sketcher_CreateFillet", "i"), ("Sketcher_CreateChamfer", "i"),
+                      ("Sketcher_Trimming", "i"), ("Sketcher_Offset", "i"), ("Sketcher_Extend", "i"),
+                      ("Sketcher_Split", "i"), ("Sketcher_Projection", "i"),
+                      ("Sketcher_ToggleConstruction", "i")]),
+        # Dans une esquisse ouverte : Tirer une zone en volume, Déplacer des courbes,
+        # Combler un congé ou un chanfrein (fastcad_esquisse) ; ailleurs, comme en Conception
+        ("Éditer", [("Concept_Tirer", "p"), ("Concept_Deplacer", "p"), ("Concept_Combler", "p")]),
         ("Contraintes", [("Sketcher_Dimension", "G"), ("Sketcher_ConstrainCoincidentUnified", "i"),
                          ("Sketcher_ConstrainHorizontal", "i"), ("Sketcher_ConstrainVertical", "i"),
                          ("Sketcher_ConstrainParallel", "i"), ("Sketcher_ConstrainPerpendicular", "i"),
                          ("Sketcher_ConstrainTangent", "i"), ("Sketcher_ConstrainEqual", "i"),
-                         ("Sketcher_ConstrainSymmetric", "i"), ("Sketcher_ConstrainLock", "i")]),
+                         ("Sketcher_ConstrainSymmetric", "i"), ("Sketcher_ConstrainLock", "i"),
+                         ("Sketcher_SwitchVirtualSpace", "i")]),
         ("Volume", [("FastCad_Extruder", "G"), ("FastCad_Revolution", "G")]),
         ("Terminer", [("Sketcher_ViewSketch", "i"), ("Sketcher_LeaveSketch", "G")]),
     ]),
