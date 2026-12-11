@@ -1,0 +1,15 @@
+FastCad
+=======
+
+FastCad est une version personnelle et allégée de FreeCAD, orientée modification
+rapide de pièces (outils façon SpaceClaim).
+
+Ce paquet contient une copie de FreeCAD (https://www.freecad.org), logiciel libre
+distribué sous licence LGPL 2.1 ou ultérieure, ainsi que ses bibliothèques
+(OpenCascade, Qt, Coin3D, Python…), chacune sous sa propre licence. Les textes de
+licence d'origine sont conservés dans ce paquet. Le code source de FreeCAD est
+disponible sur https://github.com/FreeCAD/FreeCAD et celui de FastCad dans son
+dépôt GitHub.
+
+Modifications apportées à FreeCAD : modules sans usage retirés, modules FastCad
+ajoutés (Mod/FastCad, Mod/Conception), lanceur et identité de l'application.
