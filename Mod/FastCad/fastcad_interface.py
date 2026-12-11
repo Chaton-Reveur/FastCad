@@ -46,6 +46,7 @@ def preparer_demarrage():
         vue.SetBool("InvertZoom", bool(nav.get("inverser_zoom", False)))
         vue.SetBool("ZoomAtCursor", bool(nav.get("zoom_au_curseur", True)))
     vue.SetBool("ShowNaviCube", C.VUE_3D["cube_navigation"])
+    App.ParamGet("User parameter:BaseApp/Preferences/NaviCube").SetInt("CornerNaviCube", 1)  # haut droite
     vue.SetBool("CornerCoordSystem", C.VUE_3D["triedre"])
     vue.SetBool("Gradient", C.VUE_3D["fond_degrade"])
     vue.SetBool("Simple", not C.VUE_3D["fond_degrade"])
@@ -415,6 +416,11 @@ def _groupe(titre, commandes):
     etiquette = QtGui.QLabel(titre)
     etiquette.setObjectName("FastCadGroupe")
     etiquette.setAlignment(QtCore.Qt.AlignCenter)
+    if not _forme().get("noms_groupes", True):
+        # Nom masqué, place gardée : les boutons ne bougent pas
+        etiquette.setFixedHeight(etiquette.sizeHint().height())
+        etiquette.setToolTip(titre)
+        etiquette.setText("")
     vbox.addWidget(etiquette)
     return cadre
 
@@ -665,6 +671,8 @@ def appliquer():
     """Remet l'interface dans l'état décrit par fastcad_config."""
     global _raccourcis_faits, _garde_installee
     mw = Gui.getMainWindow()
+    import fastcad_theme
+    fastcad_theme.arrondir_arbres(C.THEME)   # arbres créés après le démarrage
     if not _garde_installee:
         try:
             mw.workbenchActivated.connect(_garder_atelier)

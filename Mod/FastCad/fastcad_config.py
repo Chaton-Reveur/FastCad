@@ -171,7 +171,7 @@ PANNEAUX = {
 }
 
 VUE_3D = {
-    "cube_navigation": False,
+    "cube_navigation": True,
     "triedre": True,
     "fond_degrade": True,
     "onglets_documents": True,

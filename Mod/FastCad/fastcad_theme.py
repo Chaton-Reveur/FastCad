@@ -65,13 +65,23 @@ THEMES = {
                   "icones": {"corps": "#b8b8be", "accent": "#b8b8be",
                              "corps_survol": "#ffffff", "accent_survol": "#ffc266"},
                   "icone_active": {"corps": "#f2a472", "accent": "#f2a472"},
+                  "noms_groupes": False,   # noms de groupe du ruban masqués (place gardée)
                   "survol_fond": (255, 255, 255, 26), "animation_ms": 160},
-        # Traits noirs aussi entre les sous-panneaux (arbre, propriétés, rapport)
+        # Cube de navigation (une seule couleur de face dans FreeCAD 1.1 : les arêtes et les
+        # coins chanfreinés en sont des nuances calculées)
+        "cube": {"faces": "#4a4a4e", "texte": "#e6e6e9", "survol": "#b8541a"},
+        # Traits noirs aussi entre les sous-panneaux (arbre, propriétés, rapport) ;
+        # chevrons de l'arbre redessinés (Qt les retire dès que ::branch est stylé)
         "qss_supplement": """
 QSplitter::handle {{ background: {separateur}; }}
 QSplitter::handle:horizontal {{ width: 1px; }}
 QSplitter::handle:vertical {{ height: 1px; }}
+QTreeView::branch:has-children:closed {{ image: url({chevron_ferme}); }}
+QTreeView::branch:has-children:open {{ image: url({chevron_ouvert}); }}
 """,
+        # Ligne sélectionnée (et survolée) de l'arbre dessinée par PeintreArbre : arrondie,
+        # avec une marge, jamais dans la zone des flèches
+        "arbre_arrondi": True,
         "sombre": True,
     },
     "clair": {
@@ -138,8 +148,8 @@ QTreeView, QTreeWidget {{ show-decoration-selected: 0; selection-background-colo
 Gui--PropertyView QFrame {{ border: none; }}
 QTreeView::branch {{ background: transparent; }}
 QTreeView::item, QTreeWidget::item {{ padding: 3px 2px; border-radius: 5px; }}
-QTreeView::item:hover:!selected {{ background: {survol}; }}
-QTreeView::item:selected {{ background: {accent}; color: {sur_accent}; }}
+QTreeView::item:hover:!selected {{ {fond_survol_arbre} }}
+QTreeView::item:selected {{ {fond_selection_arbre}color: {sur_accent}; }}
 Gui--PropertyEditor--PropertyEditor {{ qproperty-groupBackground: {carte};
     qproperty-groupTextColor: {texte}; qproperty-itemBackground: {panneau}; }}
 QHeaderView::section {{ background: transparent; color: {texte2}; border: none; padding: 4px; }}
@@ -220,6 +230,14 @@ def regler_vue(nom):
     p.SetUnsigned("DefaultShapeLineColor", _uint(t["aretes"]))
     p.SetUnsigned("HighlightColor", _uint(t["presel"]))
     p.SetUnsigned("SelectionColor", _uint(t["selection"]))
+    # Cube de navigation : couleurs du thème, sinon celles de FreeCAD
+    cube = App.ParamGet("User parameter:BaseApp/Preferences/NaviCube")
+    couleurs = theme(nom).get("cube")
+    for cle, param in (("faces", "BaseColor"), ("texte", "EmphaseColor"), ("survol", "HiliteColor")):
+        if couleurs:
+            cube.SetUnsigned(param, _uint(couleurs[cle]) | 0xFF)   # opaque
+        else:
+            cube.RemUnsigned(param)
 
 
 # ---------------------------------------------------------------------------
@@ -258,6 +276,11 @@ def appliquer_theme(nom, verre=False):
         valeurs.update(t["verre"])
     valeurs["alignement"] = "center" if t["ruban"]["onglets_centres"] else "left"
     valeurs["rayon_menu"] = 9 if t["ruban"]["menus_arrondis"] else 0
+    # Fonds de l'arbre : par la feuille de style, ou par PeintreArbre (« arbre_arrondi »)
+    arrondi = t.get("arbre_arrondi", False)
+    valeurs["fond_survol_arbre"] = "" if arrondi else f"background: {valeurs['survol']};"
+    valeurs["fond_selection_arbre"] = "" if arrondi else f"background: {valeurs['accent']}; "
+    valeurs["chevron_ferme"], valeurs["chevron_ouvert"] = _chevrons(t["ui"]["texte2"])
     app = QtGui.QApplication.instance()
     app.setPalette(palette(nom))
     app.setStyleSheet(QSS.format(**valeurs) + t.get("qss_supplement", "").format(**valeurs))
@@ -269,7 +292,113 @@ def appliquer_theme(nom, verre=False):
             zone.setBackground(QtGui.QBrush(QtGui.QColor(t["ui"]["fond_vue"])))
     except Exception:
         pass
+    arrondir_arbres(nom)
     regler_vue(nom)
+
+
+# ---------------------------------------------------------------------------
+# Arbre : chevrons et ligne sélectionnée arrondie
+# ---------------------------------------------------------------------------
+
+def _dossier_cache():
+    import os
+    import sys
+    base = "~/Library/Caches/FastCad" if sys.platform == "darwin" else "~/.cache/FastCad"
+    dossier = os.path.join(os.path.expanduser(base), "theme")   # chemin sans espace (url() du QSS)
+    os.makedirs(dossier, exist_ok=True)
+    return dossier
+
+
+def _chevrons(couleur):
+    """Fichiers SVG des flèches de l'arbre (fermé, ouvert), dans la couleur donnée."""
+    import os
+    dossier = _dossier_cache()
+    chemins = []
+    for nom, trace in (("ferme", "M6 4l4 4-4 4"), ("ouvert", "M4 6l4 4 4-4")):
+        chemin = os.path.join(dossier, f"chevron_{nom}_{couleur.lstrip('#')}.svg")
+        if not os.path.exists(chemin):
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
+                        f'<path d="{trace}" fill="none" stroke="{couleur}" stroke-width="1.6" '
+                        'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+        chemins.append(chemin.replace("\\", "/"))
+    return chemins
+
+
+class PeintreArbre(QtCore.QObject):
+    """Fond de la ligne sélectionnée ou survolée de l'arbre : rectangle arrondi (5 px) avec
+    une petite marge, peint juste avant que l'arbre dessine ses lignes. La zone des flèches
+    reste vide (avec une feuille de style, Qt la peindrait du fond de l'élément, jusqu'au
+    bord gauche)."""
+
+    def __init__(self, vue, selection, survol):
+        super().__init__(vue)          # détruit avec la zone d'affichage de l'arbre
+        self._selection = QtGui.QColor(selection)
+        self._survol = _qcolor(survol)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QtCore.QEvent.Paint:
+            try:
+                self._peindre(obj)
+            except Exception:
+                pass                   # jamais d'erreur en plein dessin
+        return False
+
+    def _peindre(self, vue):
+        arbre = vue.parentWidget()     # relu à chaque fois : PySide peut invalider les références
+        if arbre is None or not hasattr(arbre, "selectionModel"):
+            return
+        modele = arbre.selectionModel()
+        if modele is None:
+            return
+        p = QtGui.QPainter(vue)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setPen(QtCore.Qt.NoPen)
+        visibles = vue.rect()
+        dessinees = set()
+        for index in modele.selectedIndexes():
+            index = index.sibling(index.row(), 0)
+            cle = (index.row(), id(index.internalPointer()))
+            r = arbre.visualRect(index)
+            if cle in dessinees or not r.isValid() or not r.intersects(visibles):
+                continue
+            dessinees.add(cle)
+            p.setBrush(self._selection)
+            p.drawRoundedRect(QtCore.QRectF(r).adjusted(2, 1, -4, -1), 5, 5)
+        survol = arbre.indexAt(vue.mapFromGlobal(QtGui.QCursor.pos()))
+        if survol.isValid() and vue.underMouse() and not modele.isSelected(survol):
+            r = arbre.visualRect(survol.sibling(survol.row(), 0))
+            p.setBrush(self._survol)
+            p.drawRoundedRect(QtCore.QRectF(r).adjusted(2, 1, -4, -1), 5, 5)
+        p.end()
+
+
+def _qcolor(texte):
+    """« #rrggbb » ou « rgba(r,g,b,a) » vers QColor."""
+    if texte.startswith("rgba"):
+        r, g, b, a = [x.strip() for x in texte[texte.index("(") + 1:-1].split(",")]
+        return QtGui.QColor(int(r), int(g), int(b), int(float(a) * 255))
+    return QtGui.QColor(texte)
+
+
+def arrondir_arbres(nom):
+    """Pose PeintreArbre sur les arbres de FreeCAD si le thème le demande."""
+    t = theme(nom)
+    if not t.get("arbre_arrondi"):
+        return
+    try:
+        import FreeCADGui
+        mw = FreeCADGui.getMainWindow()
+    except Exception:
+        return
+    for arbre in mw.findChildren(QtGui.QTreeWidget):
+        if arbre.metaObject().className() != "Gui::TreeWidget" or arbre.property("fastcad_arbre"):
+            continue
+        vue = arbre.viewport()
+        peintre = PeintreArbre(vue, t["ui"]["accent"], t["ui"]["survol"])
+        vue.installEventFilter(peintre)
+        vue.setAttribute(QtCore.Qt.WA_Hover, True)
+        arbre.setProperty("fastcad_arbre", True)
 
 
 # ---------------------------------------------------------------------------
