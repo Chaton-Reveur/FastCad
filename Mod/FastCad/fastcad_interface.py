@@ -596,11 +596,30 @@ _raccourcis_faits = False
 _garde_installee = False
 
 
+_geometrie_avant = None
+
+
 def _garder_atelier(nom):
     """FreeCAD bascule vers d'autres ateliers (Sketcher en édition d'esquisse) :
-    FastCad reprend immédiatement la main."""
+    FastCad reprend immédiatement la main. Pendant ce bref passage, les barres d'outils de
+    l'autre atelier redimensionnent la fenêtre : sa taille d'avant est remise ensuite."""
+    global _geometrie_avant
+    mw = Gui.getMainWindow()
     if nom and nom != "FastCadWorkbench":
+        if _geometrie_avant is None:
+            _geometrie_avant = mw.geometry()
         QtCore.QTimer.singleShot(0, lambda: Gui.activateWorkbench("FastCadWorkbench"))
+    elif nom == "FastCadWorkbench" and _geometrie_avant is not None:
+        g, _geometrie_avant = _geometrie_avant, None
+        QtCore.QTimer.singleShot(0, lambda: _remettre_geometrie(g))
+
+
+def _remettre_geometrie(g):
+    mw = Gui.getMainWindow()
+    if mw.isMaximized() or mw.isFullScreen():
+        return
+    if mw.geometry() != g:
+        mw.setGeometry(g)
 
 
 _cache = {"overlays": [], "docks": []}
