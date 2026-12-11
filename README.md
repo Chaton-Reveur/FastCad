@@ -16,23 +16,24 @@ C'est tout : tes réglages (profil `~/Library/Application Support/FastCad`) sont
 
 ## Publier une version
 
-Une version se publie depuis `main`, une fois la Pull Request fusionnée, en posant une étiquette annotée :
+**Chaque Pull Request fusionnée dans `main` publie une nouvelle version**, sans rien faire de plus. Le numéro dépend des labels posés sur la PR :
 
-```zsh
-git switch main
-git pull
-git tag -a v1.0.0 -m "FastCad 1.0.0 : première version publiée"
-git push origin v1.0.0
-```
+| Label de la PR | Exemple | Quand l'utiliser |
+|---|---|---|
+| aucun | 1.4.2 devient 1.4.3 | une correction, une petite amélioration |
+| `version mineure` | 1.4.2 devient 1.5.0 | un nouvel outil, une nouvelle fonction |
+| `version majeure` | 1.4.2 devient 2.0.0 | un changement profond (nouvelle série de FreeCAD, réglages à refaire) |
+| `sans publication` | rien n'est publié | documentation, réglages du dépôt, travail en cours |
 
-GitHub Actions construit alors l'application sur un Mac Apple Silicon (`.github/workflows/publier.yml`) :
+La première version publiée est 1.0.0. À la fusion, GitHub Actions (`.github/workflows/publier.yml`) :
 
-1. trouve la dernière FreeCAD stable de la série indiquée dans `packaging/FREECAD_VERSION` (`1.1` : toutes les 1.1.x, jamais une 1.2 non testée) et vérifie son empreinte ;
-2. retire les modules sans rôle dans FastCad, ajoute les modules FastCad dans le paquet, le lanceur, l'icône et la version ;
-3. précompile le Python, signe localement, lance les tests de géométrie avec le FreeCAD embarqué ;
-4. fabrique l'image disque (fond « glisse sur Applications ») et la publie dans Releases.
+1. calcule le numéro (`packaging/prochaine_version.py`) et pose l'étiquette `v<numéro>` sur le commit de fusion, avec le titre de la PR ;
+2. trouve la dernière FreeCAD stable de la série indiquée dans `packaging/FREECAD_VERSION` (`1.1` : toutes les 1.1.x, jamais une 1.2 non testée) et vérifie son empreinte ;
+3. retire les modules sans rôle dans FastCad, ajoute les modules FastCad dans le paquet, le lanceur, l'icône et la version ;
+4. précompile le Python, signe localement, lance les tests de géométrie avec le FreeCAD embarqué ;
+5. fabrique l'image disque (fond « glisse sur Applications ») et la publie dans Releases. FastCad la propose ensuite tout seul.
 
-Une étiquette d'essai (`v1.1.0-essai.1`) crée une préversion : elle n'est pas proposée par la mise à jour automatique. Le lancement manuel du workflow (onglet Actions) construit l'image sans la publier.
+Compter de 10 à 20 minutes entre la fusion et l'image disque. C'est le seul chemin de publication : une étiquette posée à la main ne déclenche rien, donc seul du code validé par une PR peut être publié. Le lancement manuel du workflow (onglet Actions) construit une image d'essai, gardée 7 jours dans l'onglet Actions, sans la publier.
 
 Construire sur ton Mac, sans GitHub :
 
@@ -65,10 +66,10 @@ Récupérer les nouveautés de `main` dans sa branche :
 git pull origin main
 ```
 
-Quand le travail est prêt, ouvre une **Pull Request** de ta branche vers `main` sur GitHub. Elle ne peut être fusionnée qu'à deux conditions :
+Quand le travail est prêt, ouvre une **Pull Request** de ta branche vers `main` sur GitHub, avec le label de version qui convient (voir « Publier une version »). Elle ne peut être fusionnée qu'à deux conditions :
 
 - **Revue du propriétaire** : le fichier `.github/CODEOWNERS` désigne le propriétaire du dépôt, dont l'approbation est obligatoire ; elle est redemandée si de nouveaux commits arrivent ensuite.
-- **Vérification automatique au vert** : à chaque Pull Request, GitHub Actions (`.github/workflows/verification.yml`) contrôle la syntaxe Python et zsh, compile le lanceur, vérifie le choix de l'image FreeCAD et teste la mise à jour contre un faux GitHub. Si elle échoue, corrige sur ta branche et pousse : elle se relance d'elle-même.
+- **Vérification automatique au vert** : à chaque Pull Request, GitHub Actions (`.github/workflows/verification.yml`) contrôle la syntaxe Python et zsh, compile le lanceur, vérifie le choix de l'image FreeCAD et du numéro de version, et teste la mise à jour contre un faux GitHub. Si elle échoue, corrige sur ta branche et pousse : elle se relance d'elle-même.
 
 ### Écrire ses messages de commit
 
@@ -109,10 +110,11 @@ chore: ignorer les réglages locaux de Claude Code
 | `packaging/construire.sh` | construit `FastCad.app` et son image disque |
 | `packaging/lanceur.c` | exécutable principal : choisit le profil FastCad puis lance FreeCAD |
 | `packaging/trouver_freecad.py` | choisit l'image FreeCAD à embarquer |
+| `packaging/prochaine_version.py` | numéro de la version publiée à la fusion d'une PR |
 | `packaging/FREECAD_VERSION` | série de FreeCAD utilisée (`1.1`) |
 | `packaging/fond_dmg.svg` | fond de la fenêtre d'installation (PNG 1x et 2x générés) |
 | `tests/` | tests de géométrie (FreeCAD) et de mise à jour (Python seul) |
-| `.github/workflows/` | `verification.yml` (chaque Pull Request), `publier.yml` (chaque étiquette `v*`) |
+| `.github/workflows/` | `verification.yml` (chaque Pull Request), `publier.yml` (chaque fusion dans `main`) |
 | `AGENTS.md` | contexte et règles pour les agents IA |
 | `Desinstaller FastCad.command` | supprime FastCad (et, si tu le confirmes, son profil) |
 

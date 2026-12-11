@@ -1,13 +1,17 @@
-# Publie une nouvelle version de FastCad à chaque étiquette v* posée sur main
-# (voir README, « Publier une version ») : construit FastCad.app sur un Mac Apple Silicon
-# de GitHub, lance les tests de géométrie avec le FreeCAD embarqué, puis met
-# FastCad-<version>-arm64.dmg dans les « Releases ».
+# Publie une nouvelle version de FastCad (voir README, « Publier une version ») à la
+# fusion de chaque Pull Request dans main, et seulement là : numéro choisi d'après les
+# labels de la PR (correctif par défaut, « version mineure », « version majeure »,
+# « sans publication »), étiquette v<version> posée sur le commit de fusion.
+# Une étiquette posée à la main ne déclenche rien : seul du code validé par une PR
+# peut être publié. Puis construit FastCad.app sur un Mac Apple Silicon de GitHub, lance les tests de
+# géométrie avec le FreeCAD embarqué et met FastCad-<version>-arm64.dmg dans les « Releases ».
 # Lancement manuel (onglet Actions) : construit l'image sans la publier.
 name: Publier FastCad
 
 on:
-  push:
-    tags: ["v*"]
+  pull_request:
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       freecad:
@@ -18,29 +22,80 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: publier-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
+  version:
+    name: Numéro de version
+    # Une PR fermée sans fusion ne publie rien
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      commit: ${{ steps.v.outputs.commit }}
+      publier: ${{ steps.v.outputs.publier }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Choisir la version et poser l'étiquette
+        id: v
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          COMMIT_FUSION: ${{ github.event.pull_request.merge_commit_sha }}
+          TITRE: ${{ github.event.pull_request.title }}
+          NUMERO: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          case "$EVENEMENT" in
+            workflow_dispatch)
+              echo "version=0.0.0-essai.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+              echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+              echo "publier=non" >> "$GITHUB_OUTPUT"
+              ;;
+            pull_request)
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              # Deux fusions rapprochées peuvent viser le même numéro : on recalcule et on réessaie.
+              for essai in 1 2 3; do
+                git fetch --force --tags origin
+                VERSION=$(git tag -l 'v*' | python3 packaging/prochaine_version.py --labels "$LABELS" | cut -d= -f2)
+                if [[ -z "$VERSION" ]]; then
+                  echo "Label « sans publication » : rien à publier."
+                  echo "publier=non" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                git tag -a "v$VERSION" "$COMMIT_FUSION" -m "FastCad $VERSION : $TITRE (#$NUMERO)"
+                if git push origin "v$VERSION"; then
+                  echo "Étiquette v$VERSION posée sur $COMMIT_FUSION"
+                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+                  echo "commit=$COMMIT_FUSION" >> "$GITHUB_OUTPUT"
+                  echo "publier=oui" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                git tag -d "v$VERSION"
+                sleep $((essai * 10))
+              done
+              echo "::error::Impossible de poser l'étiquette (refusée par le ruleset « Étiquettes de version » ?)"
+              exit 1
+              ;;
+          esac
+
   image:
+    name: Image disque
+    needs: version
+    if: needs.version.outputs.version != ''
     runs-on: macos-15          # Apple Silicon (arm64)
     timeout-minutes: 60
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.commit }}
 
       - name: Tests de la mise à jour (sans FreeCAD)
         run: python3 tests/maj_reseau_test.py
-
-      - name: Version de FastCad
-        id: v
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.0.0-essai.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Trouver FreeCAD
         id: fc
@@ -77,7 +132,7 @@ jobs:
       - name: Construire et tester
         env:
           NOM: ${{ steps.fc.outputs.nom }}
-          VERSION: ${{ steps.v.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           zsh packaging/construire.sh \
             --freecad-dmg ".cache/freecad/$NOM" \
@@ -87,25 +142,26 @@ jobs:
             --tester
 
       - name: Garder l'image (lancement manuel)
-        if: github.ref_type != 'tag'
+        if: needs.version.outputs.publier != 'oui'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: FastCad-${{ steps.v.outputs.version }}
+          name: FastCad-${{ needs.version.outputs.version }}
           path: dist/*.dmg
           retention-days: 7
 
       - name: Publier la version
-        if: github.ref_type == 'tag'
+        if: needs.version.outputs.publier == 'oui'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          name: FastCad ${{ steps.v.outputs.version }}
+          tag_name: v${{ needs.version.outputs.version }}
+          name: FastCad ${{ needs.version.outputs.version }}
           files: |
             dist/*.dmg
             dist/*.sha256
           generate_release_notes: true
-          prerelease: ${{ contains(steps.v.outputs.version, '-') }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
           body: |
-            **Installation ou mise à jour** : télécharge `FastCad-${{ steps.v.outputs.version }}-arm64.dmg`, double-clique dessus, glisse FastCad sur Applications (choisis « Remplacer » s'il est déjà installé).
+            **Installation ou mise à jour** : télécharge `FastCad-${{ needs.version.outputs.version }}-arm64.dmg`, double-clique dessus, glisse FastCad sur Applications (choisis « Remplacer » s'il est déjà installé).
 
             Depuis FastCad : menu Fichier > Rechercher une mise à jour…
 
