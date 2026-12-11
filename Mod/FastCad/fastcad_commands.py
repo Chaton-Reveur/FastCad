@@ -350,40 +350,112 @@ class Plan(Commande):
 # CRÉATION : esquisse, extrusion, révolution
 # ---------------------------------------------------------------------------
 
+def esquisse_en_edition():
+    """Esquisse actuellement ouverte en édition, ou None."""
+    gdoc = Gui.ActiveDocument
+    vp = gdoc.getInEdit() if gdoc is not None else None
+    obj = getattr(vp, "Object", None)
+    return obj if getattr(obj, "TypeId", "") == "Sketcher::SketchObject" else None
+
+
+def ouvrir_esquisse(plan_par_defaut=None):
+    """Crée une esquisse sur la face plane ou le plan sélectionné et l'ouvre en édition.
+    Sans sélection : plan_par_defaut (« XY », « XZ », « YZ ») s'il est donné, sinon le
+    plan est demandé. Renvoie l'esquisse, ou None si l'utilisateur a annulé."""
+    cible = ""
+    sel = face_plane_selectionnee()
+    plan = plan_selectionne()
+    if sel:
+        pl = F.repere_sur_face(sel[1], sel[2])
+        cible = sel[0].Name if sel[2] is not None else ""
+    elif plan:
+        p, n = F.plane_of(plan[1])
+        pl = F.repere(p, n)
+    else:
+        base = plan_par_defaut
+        if base is None:
+            v = formulaire("Esquisse", [("base", "Plan", ["XY", "XZ", "YZ"])])
+            if v is None:
+                return None
+            base = v["base"]
+        p, n = F.PLANS_GLOBAUX[base]
+        pl = F.repere(p, n)
+    cree = []
+
+    def op():
+        doc = App.ActiveDocument
+        sk = doc.addObject("Sketcher::SketchObject", "Esquisse")
+        # Placement fixe (pas d'accrochage à une face) : robuste aux modifications du corps
+        sk.Placement = pl
+        sk.addProperty("App::PropertyString", "FastCadCible", "FastCad",
+                       "Corps sur lequel l'esquisse a été posée")
+        sk.FastCadCible = cible
+        cree.append(sk)
+    executer("Esquisse", op)
+    if not cree:
+        return None
+    Gui.Selection.clearSelection()
+    Gui.ActiveDocument.setEdit(cree[0].Name)
+    return cree[0]
+
+
 class Esquisse(Commande):
     icone, texte = "Esquisse", "Esquisse"
     aide = ("Ouvre une esquisse sur la face plane ou le plan sélectionné "
-            "(sinon sur XY, XZ ou YZ). L'onglet Esquisse apparaît dans le ruban.")
+            "(sinon sur XY, XZ ou YZ, au choix).")
+
+    def GetResources(self):
+        return dict(super().GetResources(), CmdType="ForEdit")
 
     def Activated(self):
-        cible = ""
-        sel = face_plane_selectionnee()
-        plan = plan_selectionne()
-        if sel:
-            pl = F.repere_sur_face(sel[1], sel[2])
-            cible = sel[0].Name if sel[2] is not None else ""
-        elif plan:
-            p, n = F.plane_of(plan[1])
-            pl = F.repere(p, n)
-        else:
-            v = formulaire("Esquisse", [("base", "Plan", ["XY", "XZ", "YZ"])])
-            if v is None:
-                return
-            p, n = F.PLANS_GLOBAUX[v["base"]]
-            pl = F.repere(p, n)
+        if Gui.ActiveDocument is not None and Gui.ActiveDocument.getInEdit():
+            Gui.ActiveDocument.resetEdit()
+        ouvrir_esquisse()
 
-        def op():
-            doc = App.ActiveDocument
-            sk = doc.addObject("Sketcher::SketchObject", "Esquisse")
-            # Placement fixe (pas d'accrochage à une face) : robuste aux modifications du corps
-            sk.Placement = pl
-            sk.addProperty("App::PropertyString", "FastCadCible", "FastCad",
-                           "Corps sur lequel l'esquisse a été posée")
-            sk.FastCadCible = cible
-        executer("Esquisse", op)
-        esquisses = [o for o in App.ActiveDocument.Objects if o.TypeId == "Sketcher::SketchObject"]
-        if esquisses:
-            Gui.ActiveDocument.setEdit(esquisses[-1].Name)
+
+class Dessin(Commande):
+    """Outil de dessin toujours disponible dans l'onglet Esquisse : dans une esquisse
+    ouverte, lance l'outil de Sketcher ; sinon ouvre d'abord une esquisse sur la face ou le
+    plan sélectionné (sinon le plan XY), puis lance l'outil."""
+
+    def __init__(self, commande, texte, aide):
+        self.commande, self.texte = commande, texte
+        self.aide = (f"{aide} Hors esquisse : en ouvre une sur la face ou le plan "
+                     "sélectionné, sinon sur le plan XY.")
+
+    def GetResources(self):
+        # ForEdit : reste actif pendant l'édition d'une esquisse (FreeCAD grise sinon)
+        return {"Pixmap": self.commande, "MenuText": self.texte, "ToolTip": self.aide,
+                "CmdType": "ForEdit"}
+
+    def Activated(self):
+        if esquisse_en_edition() is not None:
+            Gui.runCommand(self.commande)
+            return
+        if Gui.ActiveDocument is not None and Gui.ActiveDocument.getInEdit():
+            Gui.ActiveDocument.resetEdit()
+        if ouvrir_esquisse("XY") is None:
+            return
+        # L'édition s'installe au tour suivant de la boucle d'événements
+        from PySide import QtCore
+        QtCore.QTimer.singleShot(150, self._lancer)
+
+    def _lancer(self):
+        if esquisse_en_edition() is not None:
+            Gui.runCommand(self.commande)
+
+
+# nom FastCad : (commande Sketcher, texte, aide)
+DESSIN = {
+    "FastCad_DessinPolyligne": ("Sketcher_CreatePolyline", "Polyligne",
+                                "Segments et arcs enchaînés."),
+    "FastCad_DessinLigne": ("Sketcher_CreateLine", "Ligne", "Segment de droite."),
+    "FastCad_DessinRectangle": ("Sketcher_CreateRectangle", "Rectangle",
+                                "Rectangle par deux coins opposés."),
+    "FastCad_DessinCercle": ("Sketcher_CreateCircle", "Cercle", "Cercle par centre et rayon."),
+    "FastCad_DessinArc": ("Sketcher_CreateArc", "Arc", "Arc par centre, début et fin."),
+    "FastCad_DessinOblong": ("Sketcher_CreateSlot", "Oblong", "Trou oblong (rainure)."),
+}
 
 
 def esquisse_selectionnee():
@@ -557,6 +629,13 @@ COMMANDES = {
     "FastCad_Revolution": Revolution(),
     "FastCad_OuvrirFreeCAD": OuvrirFreeCAD(),
 }
+COMMANDES.update({nom: Dessin(*v) for nom, v in DESSIN.items()})
+
+# Les outils de dessin prennent l'icône au trait de l'outil Sketcher qu'ils lancent
+import fastcad_icones  # noqa: E402
+for _nom, (_sk, _, _) in DESSIN.items():
+    if _sk in fastcad_icones.ICONES:
+        fastcad_icones.ICONES.setdefault(_nom, fastcad_icones.ICONES[_sk])
 
 for _nom, _cmd in COMMANDES.items():
     Gui.addCommand(_nom, _cmd)

@@ -375,13 +375,16 @@ def _groupe(titre, commandes):
             zone.addWidget(btn)
             colonne = None
         else:
+            if taille == "i":
+                btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
             # Petits boutons empilés par trois
             if colonne is None or n_petits == 3:
                 colonne = QtGui.QVBoxLayout()
                 colonne.setSpacing(0)
                 zone.addLayout(colonne)
                 n_petits = 0
-            btn.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
+            btn.setSizePolicy(QtGui.QSizePolicy.Fixed if taille == "i" else QtGui.QSizePolicy.Expanding,
+                              QtGui.QSizePolicy.Fixed)
             colonne.addWidget(btn)
             n_petits += 1
     if colonne is not None and n_petits < 3:
@@ -433,32 +436,35 @@ def construire_ruban():
     else:
         onglets.setDocumentMode(True)
     for titre, groupes in C.RUBAN:
-        onglets.addTab(_onglet(groupes), titre)
+        page = _onglet(groupes)
+        # Un onglet trop large pour l'écran est coupé à droite au lieu d'élargir la fenêtre
+        page.setSizePolicy(QtGui.QSizePolicy.Ignored, QtGui.QSizePolicy.Preferred)
+        page.setMinimumWidth(0)
+        onglets.addTab(page, titre)
     onglets.setFixedHeight(_forme()["hauteur"])
     barre.addWidget(onglets)
     mw.addToolBar(QtCore.Qt.TopToolBarArea, barre)
-    _ruban = {"barre": barre, "onglets": onglets, "esquisse": _onglet(C.RUBAN_ESQUISSE[1]),
-              "esquisse_visible": False}
+    _ruban = {"barre": barre, "onglets": onglets, "en_esquisse": False}
     return _ruban
 
 
 def _mettre_a_jour_onglet_esquisse(en_esquisse):
+    """À l'ouverture d'une esquisse, l'onglet Esquisse passe devant, titre en couleur
+    d'accent ; à la fermeture, il garde la main (Extruder et Révolution y sont)."""
     r = _ruban
-    if r is None or r["esquisse_visible"] == en_esquisse:
+    if r is None or r["en_esquisse"] == en_esquisse:
         return
     onglets = r["onglets"]
-    if en_esquisse:
-        onglets.addTab(r["esquisse"], C.RUBAN_ESQUISSE[0])
-        onglets.setCurrentWidget(r["esquisse"])
-        import fastcad_theme
-        accent = fastcad_theme.theme(C.THEME)["ui"]["accent"]
-        onglets.tabBar().setTabTextColor(onglets.count() - 1, QtGui.QColor(accent))
-    else:
-        onglets.removeTab(onglets.indexOf(r["esquisse"]))
-        for i in range(onglets.count()):
-            if onglets.tabText(i) == "Créer":
+    for i in range(onglets.count()):
+        if onglets.tabText(i) == C.ONGLET_ESQUISSE:
+            if en_esquisse:
                 onglets.setCurrentIndex(i)
-    r["esquisse_visible"] = en_esquisse
+                import fastcad_theme
+                accent = fastcad_theme.theme(C.THEME)["ui"]["accent"]
+                onglets.tabBar().setTabTextColor(i, QtGui.QColor(accent))
+            else:
+                onglets.tabBar().setTabTextColor(i, QtGui.QColor())
+    r["en_esquisse"] = en_esquisse
 
 
 # ---------------------------------------------------------------------------
@@ -712,7 +718,9 @@ def _forcer_icones(noms):
                 a.setIcon(icone)
 
 
-_COMMANDES_ESQUISSE = [n for _, cmds in C.RUBAN_ESQUISSE[1] for n, _ in cmds]
+# Commandes Sketcher de l'onglet Esquisse : Sketcher change leurs icônes en édition
+_COMMANDES_ESQUISSE = [n for titre, groupes in C.RUBAN if titre == C.ONGLET_ESQUISSE
+                       for _, cmds in groupes for n, _ in cmds if n.startswith("Sketcher_")]
 
 
 def _surveiller():
