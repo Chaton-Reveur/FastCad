@@ -20,6 +20,8 @@ class FastCadWorkbench(Workbench):  # noqa: F821 (classe fournie par FreeCAD)
         import SketcherGui  # noqa: F401 (commandes d'esquisse)
         import concept_commands  # noqa: F401 (outils Conception)
         import fastcad_commands  # noqa: F401 (outils FastCad)
+        import fastcad_maj
+        fastcad_maj.enregistrer()  # « Rechercher une mise à jour… » (menu Fichier)
         import fastcad_config as C
         import fastcad_interface as I
         # 1. Retirer tous les menus et barres d'outils de base.
@@ -74,3 +76,9 @@ Gui.addWorkbench(FastCadWorkbench())  # noqa: F821
 
 import fastcad_interface  # noqa: E402
 fastcad_interface.preparer_demarrage()
+
+try:  # vérification discrète des mises à jour (jamais bloquante au démarrage)
+    import fastcad_maj  # noqa: E402
+    fastcad_maj.planifier()
+except Exception as _exc:
+    FreeCAD.Console.PrintLog(f"FastCad : mises à jour indisponibles : {_exc}\n")  # noqa: F821

@@ -3,6 +3,11 @@
 #  CONTENU DE FASTCAD
 #  Seul fichier à modifier pour ajouter, retirer ou déplacer une fonction.
 #  Règle : seules les commandes listées ici apparaissent dans l'interface.
+#
+#  Ce fichier est remplacé à chaque mise à jour. Pour garder des réglages à toi
+#  d'une version à l'autre, mets-les dans le fichier de réglages personnels :
+#      ~/Library/Application Support/FastCad/fastcad_perso.py
+#  (mêmes noms qu'ici, par exemple  THEME = "clair"). Il est lu en dernier.
 #  Taille d'un bouton du ruban : "G" = grand bouton, "p" = petit bouton.
 # ============================================================================
 
@@ -85,7 +90,8 @@ RUBAN_ESQUISSE = ("Esquisse", [
 MENUS = {
     "Fichier": ["Std_New", "Std_Open", "Std_RecentFiles", "Separator",
                 "Std_Save", "Std_SaveAs", "Std_CloseActiveWindow", "Separator",
-                "Std_Import", "Std_Export", "Separator", "FastCad_OuvrirFreeCAD"],
+                "Std_Import", "Std_Export", "Separator", "FastCad_OuvrirFreeCAD",
+                "Separator", "FastCad_MiseAJour"],
     "Édition": ["Std_Undo", "Std_Redo", "Separator", "Std_Copy", "Std_Paste",
                 "Std_DuplicateSelection", "Std_Delete", "Separator", "Std_DlgPreferences"],
 }
@@ -164,3 +170,31 @@ VUE_3D = {
     "fond_degrade": True,
     "onglets_documents": True,
 }
+
+# ---------------------------------------------------------------------------
+# MISES À JOUR (publiées sur GitHub, voir LISEZMOI.md)
+# ---------------------------------------------------------------------------
+MISE_A_JOUR = {
+    "verifier_au_demarrage": True,   # vérification discrète, en arrière-plan
+    "intervalle_heures": 24,         # au plus une vérification automatique par période
+    "depot": None,                   # None = dépôt inscrit à la construction (fastcad_version.DEPOT)
+}
+
+# ---------------------------------------------------------------------------
+# RÉGLAGES PERSONNELS : lus en dernier, ils survivent aux mises à jour.
+# ---------------------------------------------------------------------------
+def _charger_reglages_perso():
+    import os
+    profil = os.environ.get("FREECAD_USER_HOME") or os.path.expanduser(
+        "~/Library/Application Support/FastCad")
+    chemin = os.path.join(profil, "fastcad_perso.py")
+    if not os.path.isfile(chemin):
+        return
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            exec(compile(f.read(), chemin, "exec"), globals())
+    except Exception as exc:  # un réglage perso cassé ne doit pas empêcher FastCad de démarrer
+        print(f"FastCad : réglages personnels ignorés ({chemin}) : {exc}")
+
+
+_charger_reglages_perso()

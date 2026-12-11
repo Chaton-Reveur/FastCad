@@ -50,6 +50,9 @@ ICONES = {
                    '<path d="M9 12h12M17 8l4 4-4 4" stroke="A"/>'),
     "FastCad_OuvrirFreeCAD": ('<path d="M11 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4"/>'
                               '<path d="M11 13l9-9M14 4h6v6" stroke="A"/>'),
+    "FastCad_MiseAJour": ('<path d="M20 11a8 8 0 0 0-14.3-4.9M4 13a8 8 0 0 0 14.3 4.9"/>'
+                          '<path d="M5.5 3v3.5H9M18.5 21v-3.5H15"/>'
+                          '<path d="M12 8v7M9 12.5l3 3 3-3" stroke="A"/>'),
     "Std_DlgPreferences": ('<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/>'
                            '<circle cx="15" cy="7" r="2" stroke="A"/><circle cx="9" cy="12" r="2" stroke="A"/>'
                            '<circle cx="17" cy="17" r="2" stroke="A"/>'),
