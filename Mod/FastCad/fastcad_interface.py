@@ -46,6 +46,7 @@ def preparer_demarrage():
         vue.SetBool("InvertZoom", bool(nav.get("inverser_zoom", False)))
         vue.SetBool("ZoomAtCursor", bool(nav.get("zoom_au_curseur", True)))
     vue.SetBool("ShowNaviCube", C.VUE_3D["cube_navigation"])
+    App.ParamGet("User parameter:BaseApp/Preferences/NaviCube").SetInt("CornerNaviCube", 1)  # haut droite
     vue.SetBool("CornerCoordSystem", C.VUE_3D["triedre"])
     vue.SetBool("Gradient", C.VUE_3D["fond_degrade"])
     vue.SetBool("Simple", not C.VUE_3D["fond_degrade"])
@@ -175,10 +176,21 @@ class BoutonRuban(QtGui.QToolButton):
         self._anim.setEasingCurve(QtCore.QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._avancer)
         self._actif = False
+        self.nom_commande = None    # pour l'icône de l'outil allumé
 
     def definir_actif(self, actif):
         self._actif = bool(actif)
         self.update()
+
+    def _icone_active(self):
+        """Icône de l'outil allumé, si le thème lui donne sa propre couleur (sinon None)."""
+        couleurs = _forme().get("icone_active")
+        if not couleurs or not self.nom_commande:
+            return None
+        import fastcad_icones
+        return fastcad_icones.icone(self.nom_commande, {
+            "corps": couleurs["corps"], "accent": couleurs["accent"],
+            "corps_survol": couleurs["corps"], "accent_survol": couleurs["accent"]})
 
     def _avancer(self, valeur):
         self._t = float(valeur)
@@ -247,6 +259,16 @@ class BoutonRuban(QtGui.QToolButton):
                 h = r.height() * 0.6 * self._t
                 p.drawRoundedRect(QtCore.QRectF(r.left() + 0.5, r.center().y() - h / 2, 2.5, h), 1.2, 1.2)
             p.end()
+        icone = self._icone_active() if self._actif else None
+        if icone is not None:
+            # Même dessin que QToolButton, avec l'icône de l'outil allumé
+            opt = QtGui.QStyleOptionToolButton()
+            self.initStyleOption(opt)
+            opt.icon = icone
+            peintre = QtGui.QStylePainter(self)
+            peintre.drawComplexControl(QtGui.QStyle.CC_ToolButton, opt)
+            peintre.end()
+            return
         super().paintEvent(event)
 
 
@@ -307,6 +329,7 @@ def _bouton(nom, grand):
 
 def _bouton_brut(nom, grand):
     btn = BoutonRuban(grand)
+    btn.nom_commande = nom
     btn.setAutoRaise(True)
     taille = _forme()["icone_grand"] if grand else _forme()["icone_petit"]
     btn.setIconSize(QtCore.QSize(taille, taille))
@@ -393,6 +416,11 @@ def _groupe(titre, commandes):
     etiquette = QtGui.QLabel(titre)
     etiquette.setObjectName("FastCadGroupe")
     etiquette.setAlignment(QtCore.Qt.AlignCenter)
+    if not _forme().get("noms_groupes", True):
+        # Nom masqué, place gardée : les boutons ne bougent pas
+        etiquette.setFixedHeight(etiquette.sizeHint().height())
+        etiquette.setToolTip(titre)
+        etiquette.setText("")
     vbox.addWidget(etiquette)
     return cadre
 
@@ -643,6 +671,8 @@ def appliquer():
     """Remet l'interface dans l'état décrit par fastcad_config."""
     global _raccourcis_faits, _garde_installee
     mw = Gui.getMainWindow()
+    import fastcad_theme
+    fastcad_theme.arrondir_arbres(C.THEME)   # arbres créés après le démarrage
     if not _garde_installee:
         try:
             mw.workbenchActivated.connect(_garder_atelier)

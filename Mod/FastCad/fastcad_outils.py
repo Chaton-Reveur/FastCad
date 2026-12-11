@@ -16,7 +16,8 @@ from PySide import QtCore, QtGui
 import concept_geom as G
 import fastcad_config as C
 
-ORANGE = (1.0, 0.62, 0.04)
+ORANGE = (0.878, 0.478, 0.227)   # #e07a3a
+BLANC = (1.0, 1.0, 1.0)
 ROUGE = (1.0, 0.27, 0.23)
 
 
@@ -141,7 +142,7 @@ def _separateur_non_selectionnable():
     return sep
 
 
-def noeud_fleche(p, n, longueur, couleur=ORANGE):
+def noeud_fleche(p, n, longueur, couleur=ORANGE, poignee=True):
     coin = _coin()
     sep = _separateur_non_selectionnable()
     try:
@@ -150,6 +151,10 @@ def noeud_fleche(p, n, longueur, couleur=ORANGE):
         sep.addChild(profondeur)
     except Exception:
         pass
+    # Couleur unie, sans ombrage : la pointe garde la couleur de la flèche sous tous les angles
+    lumiere = coin.SoLightModel()
+    lumiere.model = coin.SoLightModel.BASE_COLOR
+    sep.addChild(lumiere)
     teinte = coin.SoBaseColor()
     teinte.rgb = couleur
     sep.addChild(teinte)
@@ -163,18 +168,48 @@ def noeud_fleche(p, n, longueur, couleur=ORANGE):
     sep.addChild(coin.SoLineSet())
     hauteur = longueur * 0.34
     sommet = q + n * (hauteur / 2.0)
+    pointe = coin.SoSeparator()
     tr = coin.SoTransform()
     tr.translation.setValue(sommet.x, sommet.y, sommet.z)
     tr.rotation.setValue(coin.SbRotation(coin.SbVec3f(0, 1, 0), coin.SbVec3f(n.x, n.y, n.z)))
-    sep.addChild(tr)
+    pointe.addChild(tr)
     cone = coin.SoCone()
     cone.bottomRadius = longueur * 0.15
     cone.height = hauteur
-    sep.addChild(cone)
+    pointe.addChild(cone)
+    sep.addChild(pointe)
+    if poignee:
+        # Poignée ronde blanche à la base de la flèche, par-dessus le trait, de taille fixe
+        # à l'écran (9 px) quel que soit le zoom
+        boule = coin.SoSeparator()
+        teinte_p = coin.SoBaseColor()
+        teinte_p.rgb = BLANC
+        boule.addChild(teinte_p)
+        coords_p = coin.SoCoordinate3()
+        coords_p.point.setValues(0, 1, [[p.x, p.y, p.z]])
+        boule.addChild(coords_p)
+        point = coin.SoMarkerSet()
+        point.markerIndex = coin.SoMarkerSet.CIRCLE_FILLED_9_9
+        boule.addChild(point)
+        sep.addChild(boule)
     return sep
 
 
-def noeud_fantome(forme, couleur, transparence=0.55):
+def valeur_affichee(v, decimales=2, signe=True):
+    """« + 12,10 » / « − 3,40 » : virgule décimale, espace après le signe."""
+    texte = f"{abs(v):.{decimales}f}".replace(".", ",")
+    if not signe:
+        return ("−" if v < 0 else "") + texte
+    return ("− " if v < 0 else "+ ") + texte
+
+
+def lire_valeur(texte):
+    """Valeur tapée, avec virgule ou point, espaces et signe « − » acceptés."""
+    t = texte.replace(" ", "").replace("\u00a0", "").replace("−", "-").replace(",", ".")
+    return float(t)
+
+
+def noeud_fantome(forme, couleur, transparence=0.55, contour=False):
     coin = _coin()
     sep = _separateur_non_selectionnable()
     matiere = coin.SoMaterial()
@@ -197,6 +232,50 @@ def noeud_fantome(forme, couleur, transparence=0.55):
         idx.extend([t[0], t[1], t[2], -1])
     faces.coordIndex.setValues(0, len(idx), idx)
     sep.addChild(faces)
+    if contour:
+        # Contour fin, opaque, par-dessus le volume translucide
+        traits = []
+        for e in forme.Edges:
+            try:
+                traits.append(e.discretize(Deflection=tol))
+            except Exception:
+                pass
+        sep.addChild(noeud_traits(traits, couleur, 1.5, devant=False))
+    return sep
+
+
+def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
+    """Lignes brisées (listes de points) : contours d'aperçu, anneau de rotation."""
+    coin = _coin()
+    sep = _separateur_non_selectionnable()
+    if devant:
+        try:
+            profondeur = coin.SoDepthBuffer()
+            profondeur.test = False
+            sep.addChild(profondeur)
+        except Exception:
+            pass
+    lumiere = coin.SoLightModel()
+    lumiere.model = coin.SoLightModel.BASE_COLOR
+    sep.addChild(lumiere)
+    teinte = coin.SoBaseColor()
+    teinte.rgb = couleur
+    sep.addChild(teinte)
+    trait = coin.SoDrawStyle()
+    trait.lineWidth = epaisseur
+    sep.addChild(trait)
+    points, nombres = [], []
+    for pl in polylignes:
+        if len(pl) < 2:
+            continue
+        points.extend([p.x, p.y, p.z] for p in pl)
+        nombres.append(len(pl))
+    coords = coin.SoCoordinate3()
+    coords.point.setValues(0, len(points), points)
+    sep.addChild(coords)
+    lignes = coin.SoLineSet()
+    lignes.numVertices.setValues(0, len(nombres), nombres)
+    sep.addChild(lignes)
     return sep
 
 
@@ -331,12 +410,15 @@ class Pastille(QtGui.QFrame):
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("FastCadPastille")
+        # Chiffres en police à chasse fixe (SF Mono, sinon Menlo) : la valeur ne « danse » pas
+        mono = "'SF Mono', Menlo, Monaco, monospace"
         self.setStyleSheet(
             "QFrame#FastCadPastille { background: rgba(28,28,30,0.95); border-radius: 7px;"
             f" border: 1px solid {_accent()}; }}"
-            " QLabel { color: #f5f5f7; font-size: 12px; font-weight: 600; background: transparent; }"
-            " QLineEdit { background: transparent; border: none; color: #ffffff; font-size: 12px;"
-            f" font-weight: 600; selection-background-color: {_accent()}; }}")
+            f" QLabel {{ color: #f5f5f7; font-family: {mono}; font-size: 12px; font-weight: 600;"
+            " background: transparent; }"
+            f" QLineEdit {{ background: transparent; border: none; color: #ffffff; font-family: {mono};"
+            f" font-size: 12px; font-weight: 600; selection-background-color: {_accent()}; }}")
         lay = QtGui.QHBoxLayout(self)
         lay.setContentsMargins(9, 4, 9, 4)
         lay.setSpacing(6)
@@ -344,7 +426,9 @@ class Pastille(QtGui.QFrame):
         self.valeur = QtGui.QLabel()
         self.champ = QtGui.QLineEdit()
         self.champ.setFixedWidth(80)
-        self.champ.setValidator(QtGui.QDoubleValidator(-1e6, 1e6, 4))
+        # Virgule ou point, signe et espaces acceptés (QDoubleValidator dépend de la langue)
+        self.champ.setValidator(QtGui.QRegularExpressionValidator(
+            QtCore.QRegularExpression(r"^[+\-−]?\s*\d{0,7}([.,]\d{0,4})?$")))
         self.unite = QtGui.QLabel("mm")
         for w in (self.prefixe, self.valeur, self.champ, self.unite):
             lay.addWidget(w)
@@ -387,9 +471,8 @@ class Pastille(QtGui.QFrame):
         return self.isVisible() and self.champ.isVisible()
 
     def _entree(self):
-        texte = self.champ.text().replace(",", ".").strip()
         try:
-            v = float(texte)
+            v = lire_valeur(self.champ.text())
         except ValueError:
             return
         self.fermer_saisie()
@@ -794,15 +877,16 @@ class OutilTirer(Outil):
                 forme = Part.makeCylinder(r, c["t1"] - c["t0"], c["centre"] + c["axe_cyl"] * c["t0"],
                                           c["axe_cyl"])
                 couleur = ORANGE
-            self.fantome.ajouter(v, noeud_fantome(forme, couleur))
+            # Volume discret (opacité 18 %) et contour fin : la face tirée reste visible
+            self.fantome.ajouter(v, noeud_fantome(forme, couleur, 0.82, contour=True))
         except Exception:
             pass
 
     def _texte(self, d):
         c = self.cible
         if c["type"] == "cylindre":
-            return "Ø", f"{self._valeur(d):.2f}"
-        return "", f"{d:+.2f}"
+            return "Ø", valeur_affichee(self._valeur(d), signe=False)
+        return "", valeur_affichee(d)
 
     # --- application ---
     def appliquer(self, valeur, depuis_saisie=False):
@@ -899,7 +983,7 @@ class OutilTirer(Outil):
                 self._selection_changee()
                 return True
             if texte and (texte.isdigit() or texte in "-.,") and self.cible is not None:
-                self._ouvrir_saisie(texte.replace(",", "."))
+                self._ouvrir_saisie(texte)
                 return True
             return super().evenement(obj, event)
         if obj is not vp:
@@ -919,6 +1003,11 @@ class OutilTirer(Outil):
                 t0 = parametre_sur_axe(self.cible["origine"], self.cible["axe"], o, d)
                 if t0 is not None:
                     self.glisse = {"t0": t0, "d": 0.0, "bouge": False}
+                    # La face tirée garde sa couleur de sélection (pas celle du survol)
+                    try:
+                        Gui.Selection.removePreselection()
+                    except Exception:
+                        pass
                     return True
             return False
         if t == QtCore.QEvent.MouseButtonRelease and event.button() == QtCore.Qt.LeftButton \
