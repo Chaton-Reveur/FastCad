@@ -1,0 +1,68 @@
+name: Vérification
+
+# Sur chaque Pull Request vers main : syntaxe Python et zsh, lanceur compilé sans
+# avertissement, choix de l'image FreeCAD et mise à jour testés contre un faux GitHub.
+# Les tests de géométrie (qui demandent FreeCAD) tournent à la publication. Aucun secret.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    name: Syntaxe, lanceur et mise à jour
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Outils
+        run: sudo apt-get install -y --no-install-recommends zsh
+
+      - name: Vérifier
+        shell: bash
+        run: |
+          set -u
+          echec=0
+          erreur() { echo "::error::$1"; echec=1; }
+
+          # 1. Syntaxe Python
+          n=0
+          while IFS= read -r -d '' f; do
+            n=$((n+1))
+            python -m py_compile "$f" || erreur "Erreur de syntaxe Python dans $f"
+          done < <(find . -path ./.git -prune -o -type f -name '*.py' -print0)
+          echo "$n fichiers Python vérifiés"
+
+          # 2. Syntaxe des scripts zsh
+          for f in packaging/construire.sh "Desinstaller FastCad.command"; do
+            zsh -n "$f" || erreur "Erreur de syntaxe zsh dans $f"
+          done
+
+          # 3. Lanceur : compile sans aucun avertissement
+          gcc -O2 -Wall -Wextra -Wformat=2 -Werror -o /tmp/lanceur packaging/lanceur.c \
+            || erreur "packaging/lanceur.c ne compile pas proprement"
+
+          # 4. Choix de l'image FreeCAD (série de packaging/FREECAD_VERSION, versions stables seules)
+          cat > /tmp/publications.json <<'FIN'
+          [{"tag_name":"weekly-2026.12.01","prerelease":true,"assets":[{"name":"FreeCAD_weekly-macOS-arm64-py311.dmg","browser_download_url":"a"}]},
+           {"tag_name":"9.9.0","assets":[{"name":"FreeCAD_9.9.0-macOS-arm64-py311.dmg","browser_download_url":"b"}]},
+           {"tag_name":"PREFIXE.7","assets":[{"name":"FreeCAD_PREFIXE.7-macOS-x86_64-py311.dmg","browser_download_url":"c"},
+                                           {"name":"FreeCAD_PREFIXE.7-macOS-arm64-py311.dmg","browser_download_url":"d"}]}]
+          FIN
+          prefixe=$(tr -d '[:space:]' < packaging/FREECAD_VERSION)
+          sed -i "s/PREFIXE/$prefixe/g" /tmp/publications.json
+          python packaging/trouver_freecad.py --prefixe "$prefixe" --fichier-json /tmp/publications.json \
+            | grep -qx "url=d" || erreur "packaging/trouver_freecad.py ne choisit pas la bonne image"
+
+          # 5. Mise à jour depuis l'application, contre un faux GitHub local
+          python tests/maj_reseau_test.py || erreur "tests/maj_reseau_test.py en échec"
+
+          [ "$echec" = 0 ] && echo "Vérification réussie" || exit 1
