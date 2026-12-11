@@ -16,6 +16,7 @@ Contexte pour les agents IA qui travaillent sur ce dépôt. Rôle de chaque fich
 | le ruban, les menus, le clic droit, les raccourcis | `Mod/FastCad/fastcad_config.py` (tout y est déclaré) |
 | un outil interactif (Tirer à la souris, outil d'abord) | `Mod/FastCad/fastcad_outils.py` (classe `Outil`, `SPECS`) |
 | la géométrie des outils Conception | `Mod/Conception/concept_geom.py` (sans interface, testé par `tests/test_geom.py`) |
+| les outils de l'onglet Réparer | `Mod/FastCad/fastcad_reparer.py` (noyau sans interface, registre `OUTILS`, testé par `tests/test_reparer.py`), puis `OutilReparer` dans `fastcad_outils.py` |
 | les couleurs, les icônes | `Mod/FastCad/fastcad_theme.py`, `Mod/FastCad/fastcad_icones.py` (C = corps gris, A = accent orange) |
 | l'application, l'image disque, la publication | `packaging/construire.sh`, puis `.github/workflows/publier.yml` |
 | les mises à jour | `Mod/FastCad/fastcad_maj.py` (réseau sans Qt en haut, interface en bas) |

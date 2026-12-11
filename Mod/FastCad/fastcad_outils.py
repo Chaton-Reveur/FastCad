@@ -245,7 +245,8 @@ def noeud_fantome(forme, couleur, transparence=0.55, contour=False):
 
 
 def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
-    """Lignes brisées (listes de points) : contours d'aperçu, anneau de rotation."""
+    """Lignes brisées (listes de points) : contours d'aperçu, courbes d'esquisse déplacées,
+    anneau de rotation."""
     coin = _coin()
     sep = _separateur_non_selectionnable()
     if devant:
@@ -258,38 +259,6 @@ def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
     lumiere = coin.SoLightModel()
     lumiere.model = coin.SoLightModel.BASE_COLOR
     sep.addChild(lumiere)
-    teinte = coin.SoBaseColor()
-    teinte.rgb = couleur
-    sep.addChild(teinte)
-    trait = coin.SoDrawStyle()
-    trait.lineWidth = epaisseur
-    sep.addChild(trait)
-    points, nombres = [], []
-    for pl in polylignes:
-        if len(pl) < 2:
-            continue
-        points.extend([p.x, p.y, p.z] for p in pl)
-        nombres.append(len(pl))
-    coords = coin.SoCoordinate3()
-    coords.point.setValues(0, len(points), points)
-    sep.addChild(coords)
-    lignes = coin.SoLineSet()
-    lignes.numVertices.setValues(0, len(nombres), nombres)
-    sep.addChild(lignes)
-    return sep
-
-
-def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
-    """Lignes brisées (listes de points) : aperçu de courbes, anneau de rotation."""
-    coin = _coin()
-    sep = _separateur_non_selectionnable()
-    if devant:
-        try:
-            profondeur = coin.SoDepthBuffer()
-            profondeur.test = False
-            sep.addChild(profondeur)
-        except Exception:
-            pass
     teinte = coin.SoBaseColor()
     teinte.rgb = couleur
     sep.addChild(teinte)
@@ -1067,6 +1036,230 @@ class OutilTirer(Outil):
         if valide(self.pastille):
             self.pastille.hide()
         self.glisse = None
+
+
+# =============================================================================
+# RÉPARER : analyse dès l'ouverture, problèmes en orange, Entrée pour corriger
+# =============================================================================
+
+def noeud_points(points, couleur=ORANGE):
+    """Points visibles à travers la pièce (taille fixe à l'écran)."""
+    coin = _coin()
+    sep = _separateur_non_selectionnable()
+    try:
+        profondeur = coin.SoDepthBuffer()
+        profondeur.test = False
+        sep.addChild(profondeur)
+    except Exception:
+        pass
+    teinte = coin.SoBaseColor()
+    teinte.rgb = couleur
+    sep.addChild(teinte)
+    coords = coin.SoCoordinate3()
+    coords.point.setValues(0, len(points), [[p.x, p.y, p.z] for p in points])
+    sep.addChild(coords)
+    marques = coin.SoMarkerSet()
+    marques.markerIndex = coin.SoMarkerSet.CIRCLE_FILLED_9_9
+    sep.addChild(marques)
+    return sep
+
+
+def noeuds_problemes(formes):
+    """Faces translucides avec contour, arêtes épaisses, sommets en points : tout en orange."""
+    noeuds, traits, points = [], [], []
+    for f in formes:
+        if isinstance(f, Part.Face):
+            noeuds.append(noeud_fantome(f, ORANGE, 0.45, contour=True))
+        elif isinstance(f, Part.Edge):
+            try:
+                traits.append(f.discretize(Deflection=max(f.BoundBox.DiagonalLength * 0.004, 0.001)))
+            except Exception:
+                pass
+        elif isinstance(f, Part.Vertex):
+            points.append(f.Point)
+    if traits:
+        noeuds.append(noeud_traits(traits, ORANGE, 4))
+    if points:
+        noeuds.append(noeud_points(points))
+    return noeuds
+
+
+class OutilReparer(Outil):
+    """Outil de l'onglet Réparer : analyse les corps sélectionnés (sinon tous les corps
+    visibles), montre les problèmes, corrige avec Entrée. La tolérance se tape au clavier."""
+    persistant = True
+
+    def __init__(self, nom):
+        super().__init__()
+        import fastcad_reparer
+        self.nom = nom
+        self.spec = fastcad_reparer.OUTILS[nom]
+        self.titre = self.spec["titre"]
+        self.tol = self.spec["tol"]
+        self.calque = Calque()
+        self.pastille = None
+        self.trouves = []          # [(objet, forme, problèmes)]
+        self.dernier_pos = QtCore.QPointF(100, 100)
+
+    # --- cibles ---
+    @staticmethod
+    def _corps():
+        """(objets choisis, sélection explicite ?) : sélection, sinon corps visibles."""
+        choisis = []
+        for s in Gui.Selection.getSelectionEx():
+            o = s.Object
+            if hasattr(o, "Shape") and o.TypeId != "Sketcher::SketchObject" and o not in choisis:
+                choisis.append(o)
+        if choisis:
+            return choisis, True
+        doc = App.ActiveDocument
+        if doc is None:
+            return [], False
+        return [o for o in doc.Objects if hasattr(o, "Shape") and o.ViewObject is not None
+                and o.Visibility and o.TypeId != "Sketcher::SketchObject"
+                and not o.Shape.isNull()], False
+
+    def _analyser(self):
+        self.trouves = []
+        if self.spec.get("faces"):
+            # Fusionner les faces : les faces sélectionnées, d'un même corps
+            for s in Gui.Selection.getSelectionEx():
+                faces = [f for f in s.SubObjects if isinstance(f, Part.Face)]
+                if faces:
+                    self.trouves.append((s.Object, s.Object.Shape, faces))
+            return
+        objets, _ = self._corps()
+        for o in objets:
+            try:
+                problemes = self.spec["analyser"](o.Shape, self.tol)
+            except Exception as exc:
+                App.Console.PrintLog(f"FastCad : analyse de {o.Label} impossible : {exc}\n")
+                continue
+            if problemes:
+                self.trouves.append((o, o.Shape, problemes))
+
+    def _montrer(self):
+        self.calque.vider()
+        v = vue_active()
+        formes = []
+        for _, _, problemes in self.trouves:
+            if self.spec.get("faces"):
+                continue       # les faces choisies sont déjà en couleur de sélection
+            for p in problemes:
+                formes.extend(p["formes"])
+        for n in noeuds_problemes(formes):
+            self.calque.ajouter(v, n)
+
+    def afficher_consigne(self):
+        import html
+        tol = ""
+        if self.tol is not None:
+            tol = (f"&nbsp;&nbsp;·&nbsp;&nbsp;tolérance {valeur_affichee(self.tol, 3, signe=False)} mm "
+                   "<span style='color:#8e8e93'>(tape une valeur)</span>")
+        if self.spec.get("faces"):
+            n = sum(len(f) for _, _, f in self.trouves)
+            etat = ("sélectionne les faces voisines à fusionner (Maj pour plusieurs)" if n < 2
+                    else f"{n} faces à fusionner&nbsp;&nbsp;·&nbsp;&nbsp;<b>Entrée</b> pour corriger")
+        else:
+            n = sum(len(p) for _, _, p in self.trouves)
+            _, explicite = self._corps()
+            ou = "dans la sélection" if explicite else "dans les corps visibles"
+            if n:
+                corps = len(self.trouves)
+                etat = (f"{n} {html.escape(self.spec['quoi'])} sur {corps} corps"
+                        "&nbsp;&nbsp;·&nbsp;&nbsp;<b>Entrée</b> pour corriger")
+            else:
+                etat = f"aucun problème {ou}"
+        bandeau().consigne(f"<b style='color:{_accent()}'>{self.titre}</b>&nbsp;&nbsp;{etat}{tol}"
+                           "&nbsp;&nbsp;<span style='color:#8e8e93'>Échap pour quitter</span>")
+
+    def _selection_changee(self):
+        if valide(self.pastille) and self.pastille.en_saisie():
+            return
+        QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            self._analyser()
+        finally:
+            QtGui.QApplication.restoreOverrideCursor()
+        self._montrer()
+        self.afficher_consigne()
+
+    # --- correction ---
+    def valider(self):
+        import concept_commands as CC
+        import fastcad_reparer as R
+        if not self.trouves:
+            message(f"{self.titre} : rien à corriger.", erreur=False)
+            return
+        if self.spec.get("faces") and sum(len(f) for _, _, f in self.trouves) < 2:
+            message("Fusionner les faces : choisis au moins deux faces voisines.")
+            return
+        bilans = []
+
+        def op():
+            for obj, forme, problemes in self.trouves:
+                if self.spec.get("faces"):
+                    nouvelle = R.fusionner_faces(forme, problemes)
+                else:
+                    nouvelle = self.spec["corriger"](forme, problemes, self.tol)
+                if nouvelle is None or nouvelle.isNull():
+                    raise G.GeomError(f"{self.titre} : la correction a échoué sur {obj.Label}.")
+                CC.appliquer(obj, nouvelle)
+                bilans.append(f"{obj.Label} : {R.bilan(nouvelle)}")
+
+        CC.executer(self.titre, op)
+        if bilans:
+            resultat(self.titre, bilans)
+        # executer vide la sélection : la nouvelle analyse suit d'elle-même ; au cas où la
+        # sélection était déjà vide, on la relance
+        QtCore.QTimer.singleShot(0, self._selection_changee)
+
+    # --- tolérance au clavier ---
+    def _assurer_pastille(self, v):
+        parent = widgets_vue(v)[0]
+        if not valide(self.pastille) or self.pastille.parentWidget() is not parent:
+            self.pastille = Pastille(parent)
+            self.pastille.valider.connect(self._tolerance_saisie)
+
+    def _tolerance_saisie(self, valeur):
+        if valeur > 0:
+            self.tol = valeur
+        else:
+            message("La tolérance doit être positive.")
+        v = vue_active()
+        if v is not None:
+            widgets_vue(v)[1].setFocus()
+        self._selection_changee()
+
+    def touches_reservees(self, event):
+        if super().touches_reservees(event):
+            return True
+        texte = event.text()
+        return self.tol is not None and bool(texte) and (texte.isdigit() or texte in ".,") \
+            and not (event.modifiers() & (QtCore.Qt.ControlModifier | QtCore.Qt.MetaModifier))
+
+    def evenement(self, obj, event):
+        t = event.type()
+        if t == QtCore.QEvent.MouseMove:
+            self.dernier_pos = event.position() if hasattr(event, "position") \
+                else QtCore.QPointF(event.pos())
+            return False
+        if t == QtCore.QEvent.KeyPress and self.tol is not None:
+            texte = event.text()
+            if texte and (texte.isdigit() or texte in ".,") \
+                    and not (event.modifiers() & (QtCore.Qt.ControlModifier | QtCore.Qt.MetaModifier)):
+                v = vue_active()
+                if v is not None:
+                    self._assurer_pastille(v)
+                    self.pastille.saisir(self.dernier_pos, "Tolérance", texte)
+                return True
+        return super().evenement(obj, event)
+
+    def nettoyer(self):
+        self.calque.vider()
+        if valide(self.pastille):
+            self.pastille.hide()
+        self.trouves = []
 
 
 # =============================================================================
