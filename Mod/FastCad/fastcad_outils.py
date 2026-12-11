@@ -1039,6 +1039,162 @@ class OutilTirer(Outil):
 
 
 # =============================================================================
+# ORIENTER : Pivoter, Translater, Zoom au bouton gauche (groupe Orienter, façon SpaceClaim)
+# =============================================================================
+
+def camera(v):
+    """Nœud caméra de la vue (pivy doit être chargé pour que FreeCAD le rende)."""
+    _coin()
+    return v.getCameraNode()
+
+
+def _rotation_camera(cam):
+    q = cam.orientation.getValue().getValue()
+    return App.Rotation(q[0], q[1], q[2], q[3])
+
+
+def _poser_camera(cam, rotation, position):
+    q = rotation.Q
+    cam.orientation.setValue(q[0], q[1], q[2], q[3])
+    cam.position.setValue(position.x, position.y, position.z)
+
+
+def pivoter_vue(v, dx, dy, centre, degres_par_pixel=0.4):
+    """Fait tourner la caméra autour de `centre` : glisser horizontal = rotation autour de
+    l'axe vertical de l'écran, vertical = autour de l'axe horizontal."""
+    cam = camera(v)
+    rot = _rotation_camera(cam)
+    haut = rot.multVec(App.Vector(0, 1, 0))
+    droite = rot.multVec(App.Vector(1, 0, 0))
+    r = App.Rotation(haut, -dx * degres_par_pixel).multiply(App.Rotation(droite, -dy * degres_par_pixel))
+    pos = _vecteur(cam.position.getValue())
+    _poser_camera(cam, r.multiply(rot), centre + r.multVec(pos - centre))
+
+
+def _mm_par_pixel(v):
+    cam = camera(v)
+    _, vp = widgets_vue(v)
+    h = max(1.0, float(vp.height()))
+    if v.getCameraType() == "Perspective":
+        return 2.0 * cam.focalDistance.getValue() * math.tan(cam.heightAngle.getValue() / 2.0) / h
+    return cam.height.getValue() / h
+
+
+def translater_vue(v, dx, dy):
+    """Déplace la caméra dans le plan de l'écran : la scène suit le curseur."""
+    cam = camera(v)
+    rot = _rotation_camera(cam)
+    k = _mm_par_pixel(v)
+    pos = _vecteur(cam.position.getValue())
+    pos = pos - rot.multVec(App.Vector(1, 0, 0)) * (dx * k) + rot.multVec(App.Vector(0, 1, 0)) * (dy * k)
+    cam.position.setValue(pos.x, pos.y, pos.z)
+
+
+def zoomer_vue(v, dy, sensibilite=0.01):
+    """Glisser vers le haut (dy < 0) rapproche, vers le bas éloigne."""
+    cam = camera(v)
+    facteur = math.exp(dy * sensibilite)
+    if v.getCameraType() == "Perspective":
+        rot = _rotation_camera(cam)
+        f = cam.focalDistance.getValue()
+        pos = _vecteur(cam.position.getValue()) + rot.multVec(App.Vector(0, 0, -1)) * (f * (1.0 - facteur))
+        cam.position.setValue(pos.x, pos.y, pos.z)
+        cam.focalDistance.setValue(f * facteur)
+    else:
+        cam.height.setValue(cam.height.getValue() * facteur)
+
+
+class OutilVue(Outil):
+    """Pivoter, Translater ou Zoom : le bouton gauche manipule la vue au lieu de sélectionner.
+    La molette et les autres boutons gardent leur rôle habituel. Échap pour quitter."""
+    persistant = True
+    CONSIGNES = {
+        "Pivoter": "glisse dans la vue pour la faire tourner (autour du point cliqué).",
+        "Translater": "glisse dans la vue pour la déplacer.",
+        "Zoom": "glisse vers le haut pour zoomer, vers le bas pour dézoomer.",
+    }
+    CURSEURS = {"Pivoter": QtCore.Qt.OpenHandCursor, "Translater": QtCore.Qt.SizeAllCursor,
+                "Zoom": QtCore.Qt.SizeVerCursor}
+
+    def __init__(self, mode):
+        super().__init__()
+        self.mode = mode
+        self.nom = "FastCad_" + mode
+        self.titre = mode
+        self.consigne = self.CONSIGNES[mode]
+        self.glisse = None        # (dernière position, centre de rotation)
+
+    def commencer(self):
+        super().commencer()
+        for w in self._widgets[1:]:
+            w.setCursor(self.CURSEURS[self.mode])
+
+    def nettoyer(self):
+        for w in self._widgets[1:]:
+            if valide(w):
+                w.unsetCursor()
+        self.glisse = None
+
+    def terminer(self):
+        # Curseur rendu avant que les widgets soient oubliés par _debrancher_vue
+        for w in self._widgets[1:]:
+            if valide(w):
+                w.unsetCursor()
+        super().terminer()
+
+    def _centre(self, v, pos):
+        """Point de la pièce sous le curseur, sinon le point visé au centre de l'écran."""
+        try:
+            cx, cy = vers_coin(v, pos)
+            info = v.getObjectInfo((int(round(cx)), int(round(cy))))
+            if info and "x" in info:
+                return App.Vector(info["x"], info["y"], info["z"])
+        except Exception:
+            pass
+        cam = camera(v)
+        rot = _rotation_camera(cam)
+        return _vecteur(cam.position.getValue()) + rot.multVec(App.Vector(0, 0, -1)) * cam.focalDistance.getValue()
+
+    def evenement(self, obj, event):
+        t = event.type()
+        v = vue_active()
+        if v is None:
+            return False
+        _, vp = widgets_vue(v)
+        if t in (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress):
+            return super().evenement(obj, event)
+        if obj is not vp:
+            return False
+        pos = event.position() if hasattr(event, "position") else QtCore.QPointF(event.pos()) \
+            if hasattr(event, "pos") else None
+        if t == QtCore.QEvent.MouseButtonPress and event.button() == QtCore.Qt.LeftButton:
+            centre = self._centre(v, pos) if self.mode == "Pivoter" else None
+            self.glisse = (pos, centre)
+            if self.mode == "Pivoter":
+                vp.setCursor(QtCore.Qt.ClosedHandCursor)
+            return True
+        if t == QtCore.QEvent.MouseMove and self.glisse is not None:
+            avant, centre = self.glisse
+            dx, dy = pos.x() - avant.x(), pos.y() - avant.y()
+            if self.mode == "Pivoter":
+                pivoter_vue(v, dx, dy, centre)
+            elif self.mode == "Translater":
+                translater_vue(v, dx, dy)
+            else:
+                zoomer_vue(v, dy)
+            self.glisse = (pos, centre)
+            return True
+        if t == QtCore.QEvent.MouseButtonRelease and event.button() == QtCore.Qt.LeftButton \
+                and self.glisse is not None:
+            self.glisse = None
+            vp.setCursor(self.CURSEURS[self.mode])
+            return True
+        if t == QtCore.QEvent.MouseButtonDblClick and event.button() == QtCore.Qt.LeftButton:
+            return True
+        return False
+
+
+# =============================================================================
 # RÉPARER : analyse dès l'ouverture, problèmes en orange, Entrée pour corriger
 # =============================================================================
 
@@ -1291,6 +1447,10 @@ SPECS = {
     "FastCad_Masquer": ("Masquer", "clique les corps à masquer.", 1, True, True),
     "FastCad_Isoler": ("Isoler", "clique le corps à isoler.", 1, True, False),
     "FastCad_Transparence": ("Transparence", "clique les corps à rendre transparents.", 1, True, True),
+    "FastCad_Motif": ("Motif", "sélectionne les faces d'une fonction ou des corps (et un axe ou une arête "
+                      "pour la direction), puis Entrée.", 1, False, False),
+    "FastCad_Symetrique": ("Symétrique", "sélectionne les corps ou les faces d'une fonction, puis le plan "
+                           "(face plane ou plan de référence), puis Entrée.", 1, False, False),
     "FastCad_Extruder": ("Extruder", "clique l'esquisse à extruder.", 1, True, False),
     "FastCad_Revolution": ("Révolution", "clique l'esquisse à faire tourner.", 1, True, False),
 }

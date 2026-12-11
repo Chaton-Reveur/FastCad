@@ -35,12 +35,17 @@ RUBAN = [
         ("Presse-papiers", [("Std_Undo", "p"), ("Std_Redo", "p"), ("Std_Delete", "p"),
                             ("Std_Copy", "p"), ("Std_Paste", "p"),
                             ("Std_DuplicateSelection", "p")]),
+        # Outils de vue au bouton gauche (Échap pour quitter), comme le groupe Orienter de SpaceClaim
+        ("Orienter", [("FastCad_Pivoter", "i"), ("FastCad_Translater", "i"), ("FastCad_Zoom", "i")]),
         ("Sélectionner", [("Concept_Selectionner", "G")]),
         ("Éditer", [("Concept_Tirer", "G"), ("Concept_Deplacer", "G"),
                     ("Concept_Combler", "G"), ("Concept_Remplacer", "p")]),
         ("Intersection", [("Concept_Combiner", "G"), ("Concept_DiviserCorps", "p"),
                           ("Concept_Fractionner", "p"), ("Concept_Projeter", "p"),
                           ("Concept_Separer", "p")]),
+        # Références (plan, axe, point, repère), répétition et symétrie
+        ("Créer", [("FastCad_Motif", "i"), ("FastCad_Symetrique", "i"), ("FastCad_Plan", "i"),
+                   ("FastCad_Axe", "i"), ("FastCad_Point", "i"), ("FastCad_Repere", "i")]),
     ]),
     ("Esquisse", [
         ("Esquisse", [("FastCad_Esquisse", "G")]),

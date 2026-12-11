@@ -108,6 +108,26 @@ ICONES = {
     "FastCad_Revolution": ('<path d="M12 2v20" stroke-dasharray="2 2"/>'
                            '<path d="M19 12.5a7 3 0 1 1-4-2.7M15 6.8l.1 3 2.9.1" stroke="A"/>'),
     "FastCad_Plan": '<path d="M2 17l5-8h15l-5 8z" stroke="A" fill="A" fill-opacity=".3"/>',
+    "FastCad_Axe": ('<path d="M2 17l5-8h15l-5 8z" stroke-opacity=".45"/>'
+                    '<path d="M12 2v20" stroke="A" stroke-dasharray="4 2 1 2"/>'),
+    "FastCad_Point": ('<path d="M2 17l5-8h15l-5 8z" stroke-opacity=".45"/>'
+                      '<path d="M12 9.5v6M9 12.5h6" stroke="A"/>' + _pt(12, 12.5)),
+    "FastCad_Repere": ('<path d="M6 18V5M6 18h13M6 18l-3.5 3.5"/><path d="M6 5l-2 2.5M6 5l2 2.5M19 18'
+                       'l-2.5-2M19 18l-2.5 2"/>' + _pt(6, 18)),
+    "FastCad_Motif": ('<rect x="3" y="3" width="6" height="6" rx="1"/>'
+                      '<rect x="15" y="3" width="6" height="6" rx="1" stroke="A"/>'
+                      '<rect x="3" y="15" width="6" height="6" rx="1" stroke="A"/>'
+                      '<rect x="15" y="15" width="6" height="6" rx="1" stroke="A"/>'),
+    "FastCad_Symetrique": ('<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 6L3 18h6z"/>'
+                           '<path d="M15 6l6 12h-6z" stroke="A"/>'),
+    # ---------- Orienter (outils de vue au bouton gauche) ----------
+    "FastCad_Pivoter": ('<ellipse cx="12" cy="12" rx="9" ry="4"/>'
+                        '<path d="M12 3a9 9 0 0 1 8.5 6M20.5 9l.3-3.6M20.5 9l-3.5-.8" stroke="A"/>'
+                        + _pt(12, 12, "C")),
+    "FastCad_Translater": ('<path d="M12 3v18M3 12h18"/>'
+                           '<path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" stroke="A"/>'),
+    "FastCad_Zoom": ('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'
+                     '<path d="M10.5 7.5v6M7.5 10.5h6" stroke="A"/>'),
     # ---------- Vue ----------
     "Std_ViewIsometric": CUBE + '<circle cx="12" cy="12" r="1.6" fill="A" stroke="none"/>',
     "Std_ViewFront": _face(F_GAUCHE) + CUBE,

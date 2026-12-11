@@ -178,6 +178,67 @@ def esquisse_outils():
 
 t("esquisse_outils", esquisse_outils)
 
+def references():
+    # Axe : arête droite, face cylindrique (perçage), deux sommets, face plane
+    arete = [e for e in top.Edges if isinstance(e.Curve, Part.Line)][0]
+    p, d = F.axe_de([arete]); check("axe d'une arête droite", abs(abs(d.dot(arete.Curve.Direction)) - 1) < 1e-9)
+    p, d = F.axe_de([cyl]); check("axe d'un perçage : (30, 30), suivant Z", abs(abs(d.z) - 1) < 1e-9 and abs(p.x - 30) < 1e-9 and abs(p.y - 30) < 1e-9, (p, d))
+    p, d = F.axe_de([Part.Vertex(V(0, 0, 0)), Part.Vertex(V(0, 3, 4))]); check("axe par deux points", (d - V(0, 0.6, 0.8)).Length < 1e-9)
+    p, d = F.axe_de([top]); check("axe normal à une face plane (percée), sur la face", abs(abs(d.z) - 1) < 1e-9
+                                  and isinstance(p, App.Vector) and abs(p.z - 10) < 1e-9 and top.isInside(p, 1e-6, True))
+    try: F.axe_de([Part.Vertex(V(0, 0, 0))]); check("axe : un seul point refusé", False)
+    except GeomError: check("axe : un seul point refusé", True)
+    e = F.axe_reference(V(1, 2, 3), V(0, 0, 2), 50)
+    check("segment d'axe de 50 centré", abs(e.Length - 50) < 1e-9 and (e.CenterOfMass - V(1, 2, 3)).Length < 1e-9)
+    # Point : sommet, centre de cercle, centre de face
+    circ = [x for x in cyl.Edges if isinstance(x.Curve, Part.Circle)][0]
+    check("point : centre d'un cercle", (F.point_de(circ) - V(30, 30, circ.Curve.Center.z)).Length < 1e-9)
+    check("point : sommet", (F.point_de(Part.Vertex(V(4, 5, 6))) - V(4, 5, 6)).Length < 1e-12)
+    check("point : centre de la sphère", (F.point_de(Part.makeSphere(3, V(7, 0, 0)).Faces[0]) - V(7, 0, 0)).Length < 1e-9)
+    # Repère : 3 axes perpendiculaires et une origine, posé sur la face du dessus
+    r = F.repere_reference(F.repere_sur_face(top, b), 20)
+    dirs = [x.Vertexes[1].Point - x.Vertexes[0].Point for x in r.Edges]
+    check("repère : 3 axes de 20 mm perpendiculaires", len(r.Edges) == 3 and all(abs(x.Length - 20) < 1e-9 for x in dirs)
+          and abs(dirs[0].dot(dirs[1])) < 1e-9 and abs(dirs[1].dot(dirs[2])) < 1e-9)
+    check("repère : Z sortant de la face du dessus", abs(dirs[2].normalize().z - 1) < 1e-9 and len(r.Vertexes) >= 4)
+t("references", references)
+
+def motif_symetrique():
+    # Motif linéaire du perçage : 4 perçages espacés de 15 mm suivant X
+    pl = F.placements_motif("lineaire", 4, pas=15, direction=V(1, 0, 0))
+    m = F.motif_fonction(b, [cyl], pl)
+    cyls = [f for f in m.Faces if isinstance(f.Surface, Part.Cylinder)]
+    xs = sorted(round(f.Surface.Center.x, 6) for f in cyls)
+    check("motif linéaire : 4 perçages en x = 30, 45, 60, 75", xs == [30, 45, 60, 75], xs)
+    check("motif linéaire : volume réduit de 3 perçages", abs(m.Volume - (b.Volume - 3 * math.pi * 25 * 10)) < 1e-4)
+    # Motif circulaire d'un bossage : 6 plots sur un disque, tour complet
+    disque = Part.makeCylinder(40, 5)
+    plot = disque.fuse(Part.makeCylinder(3, 4, V(30, 0, 5))).removeSplitter()
+    faces_plot = [f for f in plot.Faces if f.BoundBox.ZMin > 5 - 1e-9 and f.BoundBox.XMin > 20]
+    pl = F.placements_motif("circulaire", 6, centre=V(0, 0, 0), axe=V(0, 0, 1))
+    m = F.motif_fonction(plot, faces_plot, pl)
+    hauts = [f for f in m.Faces if isinstance(f.Surface, Part.Plane) and abs(f.CenterOfMass.z - 9) < 1e-6]
+    check("motif circulaire : 6 plots à 60°", len(hauts) == 6 and abs(m.Volume - (disque.Volume + 6 * math.pi * 9 * 4)) < 1e-3, len(hauts))
+    # Motif d'un corps entier, sur un arc de 90° en 3 exemplaires (extrémités comprises)
+    pl = F.placements_motif("circulaire", 3, centre=V(0, 0, 0), axe=V(0, 0, 1), angle=90)
+    copies = F.motif_corps(Part.makeBox(2, 2, 2, V(10, 0, 0)), pl)
+    check("motif de corps : 2 copies, la dernière à 90°", len(copies) == 2 and abs(copies[-1].BoundBox.Center.y - 11) < 1e-6
+          and abs(copies[-1].BoundBox.Center.x + 1) < 1e-6, [c.BoundBox.Center for c in copies])
+    try: F.placements_motif("lineaire", 1, pas=5, direction=V(1, 0, 0)); check("motif : 1 exemplaire refusé", False)
+    except GeomError: check("motif : 1 exemplaire refusé", True)
+    # Symétrique : demi-pièce collée au plan -> pièce entière fusionnée
+    demi = Part.makeBox(10, 20, 5)
+    s, copie = F.symetrique_corps(demi, V(0, 0, 0), V(1, 0, 0))
+    check("symétrique d'un corps collé : un seul solide de 20 x 20", copie is None and len(s.Solids) == 1
+          and abs(s.Volume - 2000) < 1e-6 and abs(s.BoundBox.XMin + 10) < 1e-9)
+    s, copie = F.symetrique_corps(Part.makeBox(5, 5, 5, V(10, 0, 0)), V(0, 0, 0), V(1, 0, 0))
+    check("symétrique d'un corps éloigné : copie séparée", copie is not None and abs(copie.BoundBox.XMax + 10) < 1e-9)
+    # Symétrique d'un perçage par le plan x = 50 : nouveau perçage en x = 70
+    m = F.symetrique_fonction(b, [cyl], V(50, 0, 0), V(1, 0, 0))
+    xs = sorted(round(f.Surface.Center.x, 6) for f in m.Faces if isinstance(f.Surface, Part.Cylinder))
+    check("symétrique d'un perçage : x = 30 et 70", xs == [30, 70], xs)
+t("motif_symetrique", motif_symetrique)
+
 ok = sum(1 for r in R if r[1])
 # Bilan écrit dans un fichier : la sortie console de FreeCAD n'est pas fiable pour un script
 # (et l'affichage peut échouer si la locale n'est pas UTF-8)

@@ -12,7 +12,7 @@ from PySide import QtGui
 
 import fastcad_geom as F
 import fastcad_reparer
-from concept_commands import appliquer, avertir, executer, sous_elements
+from concept_commands import ajouter_corps, appliquer, avertir, executer, remplacer_dans_objet, sous_elements
 from concept_geom import GeomError, owner_solid
 
 ICONES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
@@ -347,6 +347,202 @@ class Plan(Commande):
         executer("Plan", op)
 
 
+def taille_scene(minimum=100.0):
+    """Taille des références créées : un peu plus que l'ensemble des corps."""
+    boite = App.BoundBox()
+    for o in objets_geometriques():
+        if o.Shape.BoundBox.isValid():
+            boite.add(o.Shape.BoundBox)
+    return max(minimum, boite.DiagonalLength * 1.2) if boite.isValid() else minimum
+
+
+def _reference(nom, forme, couleur=(0.4, 0.6, 1.0)):
+    obj = nouveau_corps(nom, forme, couleur)
+    if obj.ViewObject:
+        try:
+            obj.ViewObject.LineWidth = 2
+            obj.ViewObject.PointSize = 6
+            obj.ViewObject.LineColor = couleur
+            obj.ViewObject.PointColor = couleur
+        except Exception:
+            pass
+    return obj
+
+
+class Axe(Commande):
+    icone, texte = "Axe", "Axe"
+    aide = ("Crée un axe de référence : sur l'arête droite ou circulaire, la face cylindrique ou "
+            "plane (normale), ou les deux points sélectionnés. Sans sélection : axe X, Y ou Z.")
+
+    def Activated(self):
+        elements = [x for s in Gui.Selection.getSelectionEx() for x in s.SubObjects]
+        choix = None
+        if not elements:
+            v = formulaire("Axe de référence", [("axe", "Axe", ["X", "Y", "Z"])])
+            if v is None:
+                return
+            choix = v["axe"]
+
+        def op():
+            if choix:
+                p, d, nom = App.Vector(), F.AXES_GLOBAUX[choix], "Axe " + choix
+            else:
+                p, d = F.axe_de(elements)
+                nom = "Axe"
+            _reference(nom, F.axe_reference(p, d, taille_scene()))
+        executer("Axe", op)
+
+
+class Point(Commande):
+    icone, texte = "Point", "Point"
+    aide = ("Crée un point de référence sur chaque élément sélectionné : sommet, centre d'un cercle, "
+            "milieu d'une arête, centre d'une face. Sans sélection : l'origine.")
+
+    def Activated(self):
+        elements = elements_selectionnes()
+
+        def op():
+            points = [F.point_de(e) for e in elements] or [App.Vector()]
+            for p in points:
+                _reference("Point", Part.Vertex(p))
+        executer("Point", op)
+
+
+class Repere(Commande):
+    icone, texte = "Repere", "Repère"
+    aide = ("Crée un repère (origine et axes X, Y, Z) : sur la face plane sélectionnée (Z sortant), "
+            "ou au point sélectionné. Sans sélection : le repère global.")
+
+    def Activated(self):
+        sel = face_plane_selectionnee()
+        elements = elements_selectionnes()
+
+        def op():
+            if sel:
+                pl = F.repere_sur_face(sel[1], sel[2])
+            elif elements:
+                pl = App.Placement(F.point_de(elements[0]), App.Rotation())
+            else:
+                pl = App.Placement()
+            _reference("Repere", F.repere_reference(pl, taille_scene(100.0) / 6.0))
+        executer("Repère", op)
+
+
+def _direction_selectionnee(sel):
+    """Axe choisi dans la sélection : arête (droite ou circulaire) ou objet « axe » (une seule
+    arête, sans face). Renvoie ((point, direction), élément) ou (None, None)."""
+    for s in sel:
+        for x in s.SubObjects:
+            if isinstance(x, Part.Edge):
+                try:
+                    return F.axe_de([x]), x
+                except GeomError:
+                    pass
+        forme = getattr(s.Object, "Shape", None)
+        if not s.SubObjects and forme is not None and len(forme.Edges) == 1 and not forme.Faces:
+            return F.axe_de([forme.Edges[0]]), s.Object
+    return None, None
+
+
+def _plan_selectionne_dernier(sel):
+    """Dernier plan de la sélection : face plane, ou plan de référence. ((point, normale), s, face)"""
+    for s in reversed(sel):
+        for x in reversed(s.SubObjects):
+            if isinstance(x, Part.Face) and F.plane_of(x) is not None:
+                return F.plane_of(x), s, x
+        forme = getattr(s.Object, "Shape", None)
+        if not s.SubObjects and forme is not None and len(forme.Faces) == 1 and not forme.Solids \
+                and F.plane_of(forme.Faces[0]) is not None:
+            return F.plane_of(forme.Faces[0]), s, None
+    return None, None, None
+
+
+class Motif(Commande):
+    icone, texte = "Motif", "Motif"
+    aide = ("Répète les faces d'une fonction (perçage, poche, bossage) dans son corps, ou des corps "
+            "entiers. Linéaire (nombre, pas) ou circulaire (nombre, angle total). Direction : "
+            "l'arête ou l'axe sélectionné, sinon X, Y ou Z.")
+
+    def Activated(self):
+        sel = Gui.Selection.getSelectionEx()
+        (axe, element) = _direction_selectionnee(sel)
+        fonctions = [(s, [f for f in sous_elements(s, Part.Face)]) for s in sel]
+        fonctions = [(s, f) for s, f in fonctions if f]
+        corps = [s.Object for s in sel if not s.SubObjects and getattr(s.Object, "Shape", None) is not None
+                 and s.Object.Shape.Solids]
+        if not fonctions and not corps:
+            avertir("Motif : sélectionne les faces d'une fonction ou un corps (et éventuellement un axe).")
+            return
+        directions = (["Arête ou axe sélectionné"] if axe else []) + ["X", "Y", "Z"]
+        v = formulaire("Motif", [("type", "Type", ["Linéaire", "Circulaire"]),
+                                 ("dir", "Direction ou axe", directions),
+                                 ("n", "Nombre d'exemplaires", 3.0),
+                                 ("pas", "Pas, linéaire (mm)", 10.0),
+                                 ("angle", "Angle total, circulaire (°)", 360.0)])
+        if v is None:
+            return
+
+        def op():
+            if v["dir"] == "Arête ou axe sélectionné":
+                point, d = axe
+            else:
+                point, d = App.Vector(), F.AXES_GLOBAUX[v["dir"]]
+            n = int(round(v["n"]))
+            if v["type"] == "Linéaire":
+                pls = F.placements_motif("lineaire", n, pas=v["pas"], direction=d)
+            else:
+                pls = F.placements_motif("circulaire", n, centre=point, axe=d, angle=v["angle"])
+            for s, faces in fonctions:
+                solide = owner_solid(s.Object.Shape, faces[0])
+                remplacer_dans_objet(s.Object, solide, F.motif_fonction(solide, faces, pls))
+            for o in corps:
+                for k, c in enumerate(F.motif_corps(o.Shape, pls), start=2):
+                    ajouter_corps(o, c, str(k))
+        executer("Motif", op)
+
+
+class Symetrique(Commande):
+    icone, texte = "Symetrique", "Symétrique"
+    aide = ("Symétrique par un plan (le dernier élément choisi : face plane ou plan de référence) des "
+            "faces d'une fonction ou de corps entiers. Un corps collé au plan est fusionné avec son "
+            "image. Seule une face plane d'un corps : le corps est complété par sa symétrie.")
+
+    def Activated(self):
+        sel = Gui.Selection.getSelectionEx()
+        plan, s_plan, face_plan = _plan_selectionne_dernier(sel)
+        fonctions, corps = [], []
+        for s in sel:
+            faces = [f for f in sous_elements(s, Part.Face) if face_plan is None or not f.isSame(face_plan)]
+            if faces:
+                fonctions.append((s, faces))
+            elif not s.SubObjects and s is not s_plan and getattr(s.Object, "Shape", None) is not None \
+                    and s.Object.Shape.Solids:
+                corps.append(s.Object)
+        if plan is not None and not fonctions and not corps and face_plan is not None:
+            corps = [s_plan.Object]          # une face plane seule : symétrie du corps par sa face
+        if not fonctions and not corps:
+            avertir("Symétrique : sélectionne des corps ou les faces d'une fonction, puis le plan.")
+            return
+        if plan is None:
+            v = formulaire("Symétrique", [("plan", "Plan de symétrie", ["YZ", "XZ", "XY"])])
+            if v is None:
+                return
+            plan = F.PLANS_GLOBAUX[v["plan"]]
+
+        def op():
+            point, normale = plan
+            for s, faces in fonctions:
+                solide = owner_solid(s.Object.Shape, faces[0])
+                remplacer_dans_objet(s.Object, solide, F.symetrique_fonction(solide, faces, point, normale))
+            for o in corps:
+                forme, copie = F.symetrique_corps(o.Shape, point, normale)
+                if copie is None:
+                    appliquer(o, forme)
+                else:
+                    ajouter_corps(o, copie, "sym")
+        executer("Symétrique", op)
+
+
 # ---------------------------------------------------------------------------
 # CRÉATION : esquisse, extrusion, révolution
 # ---------------------------------------------------------------------------
@@ -615,6 +811,26 @@ class OuvrirFreeCAD(Commande):
 # RÉPARER : outils interactifs (fastcad_outils.OutilReparer, noyau fastcad_reparer)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# ORIENTER : Pivoter, Translater, Zoom au bouton gauche (fastcad_outils.OutilVue)
+# ---------------------------------------------------------------------------
+
+class Vue(Commande):
+    def __init__(self, mode, texte, aide):
+        self.mode, self.icone, self.texte, self.aide = mode, "Vue" + mode, texte, aide
+
+    def IsActive(self):
+        return doc_actif()
+
+    def Activated(self):
+        import fastcad_outils as O
+        o = O.outil_actif()
+        if isinstance(o, O.OutilVue) and o.mode == self.mode:
+            O.arreter()
+        else:
+            O.demarrer(O.OutilVue(self.mode))
+
+
 class Reparer(Commande):
     def __init__(self, nom, spec):
         self.nom = nom
@@ -655,6 +871,17 @@ COMMANDES = {
                                                ("d2", "Diamètre haut (mm)", 0.0),
                                                ("h", "Hauteur (mm)", 20.0)], _cone),
     "FastCad_Plan": Plan(),
+    "FastCad_Axe": Axe(),
+    "FastCad_Point": Point(),
+    "FastCad_Repere": Repere(),
+    "FastCad_Motif": Motif(),
+    "FastCad_Symetrique": Symetrique(),
+    "FastCad_Pivoter": Vue("Pivoter", "Pivoter", "Glisser au bouton gauche pour faire tourner la vue "
+                           "(autour du point cliqué). Échap pour quitter."),
+    "FastCad_Translater": Vue("Translater", "Translater", "Glisser au bouton gauche pour déplacer la vue. "
+                              "Échap pour quitter."),
+    "FastCad_Zoom": Vue("Zoom", "Zoom", "Glisser au bouton gauche vers le haut pour zoomer, vers le bas "
+                        "pour dézoomer. Échap pour quitter."),
     "FastCad_Esquisse": Esquisse(),
     "FastCad_Extruder": Extruder(),
     "FastCad_Revolution": Revolution(),

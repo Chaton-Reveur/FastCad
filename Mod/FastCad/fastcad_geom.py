@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Noyau géométrique de FastCad : mesures, primitives, plans, extrusion, révolution.
+# Noyau géométrique de FastCad : mesures, primitives, références (plan, axe, point, repère),
+# motif, symétrique, extrusion, révolution.
 # Aucune dépendance à l'interface graphique : testable avec freecadcmd.
 
 import math
@@ -152,6 +153,153 @@ def plan_reference(point, normale, decalage=0.0, taille=100.0):
     pl = Part.Plane(centre, n)
     demi = taille / 2.0
     return pl.toShape(-demi, demi, -demi, demi)
+
+
+# ---------------------------------------------------------------------------
+# AXES, POINTS, REPÈRES DE RÉFÉRENCE (groupe Créer de l'onglet Conception)
+# ---------------------------------------------------------------------------
+
+AXES_GLOBAUX = {"X": App.Vector(1, 0, 0), "Y": App.Vector(0, 1, 0), "Z": Z}
+
+
+def axe_de(elements):
+    """(point, direction) d'un axe défini par : une arête droite, une arête circulaire ou une
+    face de révolution (son axe), ou deux sommets."""
+    sommets = [e for e in elements if isinstance(e, Part.Vertex)]
+    if len(sommets) >= 2:
+        a, b = sommets[0].Point, sommets[1].Point
+        if (b - a).Length < TOL:
+            raise GeomError("Les deux points sont confondus.")
+        return a, _unit(b - a)
+    for e in elements:
+        if isinstance(e, Part.Edge):
+            c = e.Curve
+            if isinstance(c, (Part.Line, Part.LineSegment)):
+                a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+                return a, _unit(b - a)
+            if isinstance(c, (Part.Circle, Part.ArcOfCircle)):
+                return App.Vector(c.Center), _unit(App.Vector(c.Axis))
+        if isinstance(e, Part.Face):
+            s = e.Surface
+            if isinstance(s, (Part.Cylinder, Part.Cone)):
+                return App.Vector(s.Center), _unit(App.Vector(s.Axis))
+            pl = plane_of(e)
+            if pl is not None:
+                return point_on_face(e)[0], _unit(pl[1])
+    raise GeomError("Axe : sélectionne une arête droite ou circulaire, une face cylindrique, "
+                    "une face plane (normale) ou deux points.")
+
+
+def axe_reference(point, direction, longueur=100.0):
+    """Segment de longueur donnée, centré sur `point`, le long de `direction`."""
+    d = _unit(direction) * (longueur / 2.0)
+    return Part.LineSegment(point - d, point + d).toShape()
+
+
+def point_de(element):
+    """Point caractéristique d'un élément : sommet, centre d'un cercle, milieu d'une arête,
+    centre d'une face (ou de la sphère)."""
+    if isinstance(element, Part.Vertex):
+        return element.Point
+    if isinstance(element, Part.Edge):
+        c = element.Curve
+        if isinstance(c, (Part.Circle, Part.ArcOfCircle)):
+            return App.Vector(c.Center)
+        return element.valueAt((element.FirstParameter + element.LastParameter) / 2.0)
+    if isinstance(element, Part.Face):
+        if isinstance(element.Surface, Part.Sphere):
+            return App.Vector(element.Surface.Center)
+        return element.CenterOfMass
+    if hasattr(element, "BoundBox"):
+        return element.BoundBox.Center
+    raise GeomError("Point : élément non reconnu.")
+
+
+def repere_reference(placement, taille=30.0):
+    """Trois axes X, Y, Z de longueur `taille` et l'origine d'un repère."""
+    o = placement.Base
+    axes = [Part.LineSegment(o, o + placement.Rotation.multVec(a) * taille).toShape()
+            for a in AXES_GLOBAUX.values()]
+    return Part.makeCompound(axes + [Part.Vertex(o)])
+
+
+# ---------------------------------------------------------------------------
+# MOTIF ET SYMÉTRIQUE
+# ---------------------------------------------------------------------------
+
+def placements_motif(type_motif, nombre, pas=0.0, direction=None, centre=None, axe=None, angle=360.0):
+    """Placements des copies 1 à nombre-1 : linéaire (pas le long de direction) ou
+    circulaire (réparties sur `angle` degrés autour de l'axe ; 360 = tour complet)."""
+    if nombre < 2:
+        raise GeomError("Motif : il faut au moins 2 exemplaires.")
+    resultat = []
+    if type_motif == "lineaire":
+        if abs(pas) < TOL:
+            raise GeomError("Motif : le pas doit être non nul.")
+        d = _unit(direction)
+        for k in range(1, nombre):
+            resultat.append(App.Placement(d * (pas * k), App.Rotation()))
+    else:
+        a = _unit(axe)
+        if abs(angle) < TOL:
+            raise GeomError("Motif : l'angle doit être non nul.")
+        ecart = angle / nombre if abs(abs(angle) - 360.0) < 1e-9 else angle / (nombre - 1)
+        for k in range(1, nombre):
+            resultat.append(App.Placement(App.Vector(), App.Rotation(a, ecart * k), centre))
+    return resultat
+
+
+def motif_fonction(solide, faces, placements):
+    """Répète dans le corps la fonction portée par les faces (perçage, poche, bossage)."""
+    from concept_geom import feature_volumes
+    comble, enleve, ajoute = feature_volumes(solide, faces)
+    res = solide
+    for pl in placements:
+        m = pl.toMatrix()
+        if enleve.Solids and enleve.Volume > TOL:
+            e = enleve.copy()
+            e.transformShape(m)
+            res = res.cut(e)
+        if ajoute.Solids and ajoute.Volume > TOL:
+            a = ajoute.copy()
+            a.transformShape(m)
+            res = res.fuse(a)
+    return check_result(res.removeSplitter(), "Motif")
+
+
+def motif_corps(forme, placements):
+    """Copies d'un corps entier, une par placement."""
+    copies = []
+    for pl in placements:
+        c = forme.copy()
+        c.transformShape(pl.toMatrix())
+        copies.append(c)
+    return copies
+
+
+def _miroir(forme, point, normale):
+    return forme.mirror(point, _unit(normale))
+
+
+def symetrique_corps(forme, point, normale, fusionner=True):
+    """Image du corps par le plan. Fusionnée avec l'original si elles se touchent (et si
+    `fusionner`), sinon rendue à part : renvoie (corps modifié, copie séparée ou None)."""
+    image = _miroir(forme, point, normale)
+    if fusionner and forme.Solids and image.Solids and forme.distToShape(image)[0] < 1e-6:
+        return check_result(forme.fuse(image).removeSplitter(), "Symétrique"), None
+    return forme, image
+
+
+def symetrique_fonction(solide, faces, point, normale):
+    """Ajoute dans le corps l'image de la fonction portée par les faces."""
+    from concept_geom import feature_volumes
+    comble, enleve, ajoute = feature_volumes(solide, faces)
+    res = solide
+    if enleve.Solids and enleve.Volume > TOL:
+        res = res.cut(_miroir(enleve, point, normale))
+    if ajoute.Solids and ajoute.Volume > TOL:
+        res = res.fuse(_miroir(ajoute, point, normale))
+    return check_result(res.removeSplitter(), "Symétrique")
 
 
 # ---------------------------------------------------------------------------
