@@ -245,7 +245,8 @@ def noeud_fantome(forme, couleur, transparence=0.55, contour=False):
 
 
 def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
-    """Lignes brisées (listes de points) : contours d'aperçu, anneau de rotation."""
+    """Lignes brisées (listes de points) : contours d'aperçu, courbes d'esquisse déplacées,
+    anneau de rotation."""
     coin = _coin()
     sep = _separateur_non_selectionnable()
     if devant:
@@ -258,38 +259,6 @@ def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
     lumiere = coin.SoLightModel()
     lumiere.model = coin.SoLightModel.BASE_COLOR
     sep.addChild(lumiere)
-    teinte = coin.SoBaseColor()
-    teinte.rgb = couleur
-    sep.addChild(teinte)
-    trait = coin.SoDrawStyle()
-    trait.lineWidth = epaisseur
-    sep.addChild(trait)
-    points, nombres = [], []
-    for pl in polylignes:
-        if len(pl) < 2:
-            continue
-        points.extend([p.x, p.y, p.z] for p in pl)
-        nombres.append(len(pl))
-    coords = coin.SoCoordinate3()
-    coords.point.setValues(0, len(points), points)
-    sep.addChild(coords)
-    lignes = coin.SoLineSet()
-    lignes.numVertices.setValues(0, len(nombres), nombres)
-    sep.addChild(lignes)
-    return sep
-
-
-def noeud_traits(polylignes, couleur=ORANGE, epaisseur=3, devant=True):
-    """Lignes brisées (listes de points) : aperçu de courbes, anneau de rotation."""
-    coin = _coin()
-    sep = _separateur_non_selectionnable()
-    if devant:
-        try:
-            profondeur = coin.SoDepthBuffer()
-            profondeur.test = False
-            sep.addChild(profondeur)
-        except Exception:
-            pass
     teinte = coin.SoBaseColor()
     teinte.rgb = couleur
     sep.addChild(teinte)
