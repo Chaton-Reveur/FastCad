@@ -1,0 +1,112 @@
+# Publie une nouvelle version de FastCad à chaque étiquette v* posée sur main
+# (voir README, « Publier une version ») : construit FastCad.app sur un Mac Apple Silicon
+# de GitHub, lance les tests de géométrie avec le FreeCAD embarqué, puis met
+# FastCad-<version>-arm64.dmg dans les « Releases ».
+# Lancement manuel (onglet Actions) : construit l'image sans la publier.
+name: Publier FastCad
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      freecad:
+        description: "Version de FreeCAD (préfixe, ex. 1.1). Vide = packaging/FREECAD_VERSION"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publier-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: macos-15          # Apple Silicon (arm64)
+    timeout-minutes: 60
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tests de la mise à jour (sans FreeCAD)
+        run: python3 tests/maj_reseau_test.py
+
+      - name: Version de FastCad
+        id: v
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-essai.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trouver FreeCAD
+        id: fc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFIXE: ${{ inputs.freecad }}
+        run: |
+          [[ -n "$PREFIXE" ]] || PREFIXE="$(tr -d '[:space:]' < packaging/FREECAD_VERSION)"
+          python3 packaging/trouver_freecad.py --prefixe "$PREFIXE" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Cache de l'image FreeCAD
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/freecad
+          key: freecad-${{ steps.fc.outputs.nom }}
+
+      - name: Télécharger FreeCAD ${{ steps.fc.outputs.version }}
+        env:
+          NOM: ${{ steps.fc.outputs.nom }}
+          URL: ${{ steps.fc.outputs.url }}
+          SHA: ${{ steps.fc.outputs.sha256 }}
+        run: |
+          mkdir -p .cache/freecad
+          if [[ ! -f ".cache/freecad/$NOM" ]]; then
+            curl -fL --retry 3 -o ".cache/freecad/$NOM" "$URL"
+          fi
+          if [[ -n "$SHA" ]]; then
+            echo "$SHA  .cache/freecad/$NOM" | shasum -a 256 -c -
+          fi
+
+      - name: Outils
+        run: pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
+
+      - name: Construire et tester
+        env:
+          NOM: ${{ steps.fc.outputs.nom }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          zsh packaging/construire.sh \
+            --freecad-dmg ".cache/freecad/$NOM" \
+            --version "$VERSION" \
+            --depot "$GITHUB_REPOSITORY" \
+            --sortie dist \
+            --tester
+
+      - name: Garder l'image (lancement manuel)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FastCad-${{ steps.v.outputs.version }}
+          path: dist/*.dmg
+          retention-days: 7
+
+      - name: Publier la version
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          name: FastCad ${{ steps.v.outputs.version }}
+          files: |
+            dist/*.dmg
+            dist/*.sha256
+          generate_release_notes: true
+          prerelease: ${{ contains(steps.v.outputs.version, '-') }}
+          body: |
+            **Installation ou mise à jour** : télécharge `FastCad-${{ steps.v.outputs.version }}-arm64.dmg`, double-clique dessus, glisse FastCad sur Applications (choisis « Remplacer » s'il est déjà installé).
+
+            Depuis FastCad : menu Fichier > Rechercher une mise à jour…
+
+            Basé sur FreeCAD ${{ steps.fc.outputs.version }} (Mac Apple Silicon).
