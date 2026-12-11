@@ -1,7 +1,8 @@
 name: Vérification
 
 # Sur chaque Pull Request vers main : syntaxe Python et zsh, lanceur compilé sans
-# avertissement, choix de l'image FreeCAD et mise à jour testés contre un faux GitHub.
+# avertissement, choix de l'image FreeCAD, numéro de version, et mise à jour testée
+# contre un faux GitHub.
 # Les tests de géométrie (qui demandent FreeCAD) tournent à la publication. Aucun secret.
 
 on:
@@ -62,7 +63,10 @@ jobs:
           python packaging/trouver_freecad.py --prefixe "$prefixe" --fichier-json /tmp/publications.json \
             | grep -qx "url=d" || erreur "packaging/trouver_freecad.py ne choisit pas la bonne image"
 
-          # 5. Mise à jour depuis l'application, contre un faux GitHub local
+          # 5. Numéro de la version publiée à la fusion d'une Pull Request
+          python tests/prochaine_version_test.py || erreur "tests/prochaine_version_test.py en échec"
+
+          # 6. Mise à jour depuis l'application, contre un faux GitHub local
           python tests/maj_reseau_test.py || erreur "tests/maj_reseau_test.py en échec"
 
           [ "$echec" = 0 ] && echo "Vérification réussie" || exit 1
